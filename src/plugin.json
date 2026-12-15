@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "app",
+  "name": "Telopi Usage",
+  "id": "optiop-telopiusage-app",
+  "autoEnabled": true,
+  "info": {
+    "keywords": [
+      "app",
+      "telopi",
+      "usage",
+      "costs"
+    ],
+    "description": "See which data costs you the most, and what you could stop sending",
+    "author": {
+      "name": "Optiop"
+    },
+    "logos": {
+      "small": "img/logo.svg",
+      "large": "img/logo.svg"
+    },
+    "screenshots": [],
+    "version": "%VERSION%",
+    "updated": "%TODAY%"
+  },
+  "includes": [
+    {
+      "type": "page",
+      "name": "Usage",
+      "path": "/a/%PLUGIN_ID%/usage",
+      "addToNav": true,
+      "defaultNav": true
+    }
+  ],
+  "dependencies": {
+    "grafanaDependency": ">=13.2.0",
+    "plugins": []
+  }
+}
