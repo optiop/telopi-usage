@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-15)
 
 Usage is its own plugin, split out of optiop/telopi-ai (PLT-343).
 
