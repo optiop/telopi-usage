@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- The app has its own logo, a frame with rising bars, in place of the one it
+  shared with Telopi's other apps (PLT-345).
+
 ## 0.1.0 (2026-12-15)
 
 Usage is its own plugin, split out of optiop/telopi-ai (PLT-343).
