@@ -1,11 +1,9 @@
-## Project knowledge
+# Telopi
 
-This repository contains a **Grafana plugin**. You must Read @./.config/AGENTS/instructions.md before doing changes.
+This is a Grafana plugin of Telopi's. `README.md` says what it does and how to build it.
 
-The plugin is frontend only (no `pkg/`, no Magefile): ID `optiop-telopiusage-app`, shown as "Telopi Usage", split out of optiop/telopi-ai in PLT-343. It has two pages: **Usage** (`src/pages/Usage`, formerly Cardinality; the default page, and `/cardinality` redirects there; the redirects live in `src/components/App/App.tsx`) and **Alert report** (`src/pages/AlertReport`, PLT-335). The Telopi AI plugin (optiop/telopi-ai) links here and redirects its old `/a/optiop-telopi-app/usage` path here, so keep the plugin ID and the `usage` route stable.
+Rules:
 
-`src/alertReport` is the calculation behind the Alert report page; all the page's texts are in `src/pages/AlertReport/words.ts`. The page must also work where Grafana mounts it at its own address (`navigation.app_standalone_pages`; see `AppRoutes`) and in a Grafana without Telopi, so it links to nothing of Telopi's but this README. The theme's `typography.xl`/`sm` exist only from Grafana 13.3 while the app supports 13.2: use `h1`/`bodySmall`. Its rules live only in `grade.ts`, which must stay free of imports (Telopi's portal is to reuse it). It must never need Telopi's API: rules come from Grafana, history and data from the data sources. The grade ids are for code; the page shows plain words. `report.test.ts` holds it to the study's results on real history.
-
-## HARD RULE: plain words in everything the app shows (PLT-331)
-
-The people who read Telopi apps inside Grafana are managers, not engineers. Every word the app shows (page names, titles, buttons, tooltips, errors, empty states, `plugin.json`'s name and description, `src/README.md`) is plain, short, everyday language. Never show buzzwords or technical words such as "cardinality", "series", "active series", "telemetry", "observability", "PromQL", "ingest", "label values", "leverage", "insights" or "seamless". When a technical idea cannot be avoided, say what it means ("how much data you send", "what costs you the most", "data streams", "tags"). Names of products the customer knows (Grafana, Kubernetes, Telopi) are fine. Code, comments and these docs may stay technical.
+1. Mehrshad (`@mehr74`) approves only pull requests that change a production version. Nothing else waits for him.
+2. All designs go in [Figma, "Telopi designs"](https://www.figma.com/design/TkpVMxLIMiqxBCN1J0Vgjv/Telopi-designs).
+3. Everything is tested on stage first, then goes to production.
