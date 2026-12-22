@@ -42,11 +42,8 @@ it('reads rules and history through the data source and grades them', async () =
     },
     queries: [
       ['group(', [covered]],
-      [
-        'unless ALERTS{alertstate="firing"} offset',
-        [{ metric: down, values: [[now - 2 * DAY, String(now - 2 * DAY)]] }],
-      ],
-      ['offset 60s unless', [{ metric: down, values: [[now - DAY + 60, '1']] }]],
+      ['ALERTS_FOR_STATE - ignoring', [{ metric: down, values: [[now - 2 * DAY, String(now - 2 * DAY)]] }]],
+      ['(timestamp(', [{ metric: down, values: [[now - DAY + 60, String(now - DAY)]] }]],
     ],
   });
   const report = await loadAlertReport({ metrics: 'metrics' }, now * 1000);

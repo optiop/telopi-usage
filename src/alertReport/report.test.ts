@@ -1,5 +1,5 @@
 import { DAY, Firing } from './grade';
-import { HistoryAnswers, toFirings } from './history';
+import { askedFrom, COVERAGE_STEP, findHoles, HistoryAnswers, toFirings } from './history';
 import { AlertRule, buildReport } from './report';
 import recorded from './testdata/thirty-days.json';
 
@@ -8,16 +8,28 @@ import recorded from './testdata/thirty-days.json';
  * names of machines, pods and websites replaced. The expected grades and
  * numbers are the ones the study of PLT-335 found by other means: a script over
  * every sample, and SQL. They must not change unless the rules in grade.ts do.
+ * One differs on purpose: five of the study's 42 firings of ContainerOOMKilled
+ * followed a restart of the evaluator (see joinRestarts).
  */
 describe('thirty real days', () => {
+  // The minutes with data, as first and last of each stretch.
+  const covered = recorded.recordedDuring.flatMap(([a, b]) =>
+    Array.from({ length: (b - a) / COVERAGE_STEP + 1 }, (_, i) => a + i * COVERAGE_STEP)
+  );
+  const { holes, days } = findHoles(covered, recorded.from, recorded.to);
   const rules = recorded.rules.map(
     (r) => ({ ...r, source: 'metrics', recordedSince: 0, active: [] }) as unknown as AlertRule
   );
   const rows = buildReport(
     rules,
-    toFirings(recorded.history as unknown as HistoryAnswers, { from: recorded.from, to: recorded.to, holes: [] }),
+    toFirings(recorded.history as unknown as HistoryAnswers, {
+      from: recorded.from,
+      to: recorded.to,
+      asked: askedFrom(covered, recorded.from),
+      holes,
+    }),
     { names: new Set(recorded.metricNames), jobs: new Set(['node-exporter', 'kube-state-metrics']) },
-    { now: recorded.to, historyDays: 23 }
+    { now: recorded.to, historyDays: days }
   );
   const row = (name: string) => rows.find((r) => r.name === name)!;
   const named = (grade: string) =>
@@ -27,7 +39,7 @@ describe('thirty real days', () => {
       .sort();
 
   it.each([
-    ['ContainerOOMKilled', 'on-and-off', 42, 40, 8, 17, 36],
+    ['ContainerOOMKilled', 'on-and-off', 37, 37, 8, 12, 28],
     ['CPUThrottlingHigh', 'too-noisy', 20, 20, 5, 4, 3],
     ['MemoryAlmostFull', 'too-noisy', 18, 18, 3, 2, 10],
     ['MachineSilent', 'healthy', 15, 10, 1, 6, 14],
@@ -47,7 +59,7 @@ describe('thirty real days', () => {
   });
 
   it('names the one program behind most memory kills', () => {
-    expect(row('ContainerOOMKilled').evidence.culprit).toMatchObject({ label: 'container', firings: 37 });
+    expect(row('ContainerOOMKilled').evidence.culprit).toMatchObject({ label: 'container', firings: 32 });
   });
 
   it('tells the three blind alerts from the quiet ones and the products not in use', () => {
@@ -78,6 +90,7 @@ describe('which rule a firing belongs to', () => {
     group: 'g',
     promql: 'disk > 90',
     labels: {},
+    waits: 0,
     keepFiringFor: 0,
     recordedSince: 0,
     active: [],
@@ -110,6 +123,32 @@ describe('which rule a firing belongs to', () => {
       [firing({ grafana_rule_uid: 'u1' }), firing({ grafana_rule_uid: 'deleted' }), firing({ alertname: 'Deleted' })]
     );
     expect([fired(rows, 'own'), fired(rows, 'grafana')]).toEqual([0, 1]);
+  });
+
+  it('says what tells rules with one name apart, and nothing for a name of its own', () => {
+    const rows = report(
+      [
+        rule({ labels: { severity: 'critical', backend: 'logs' } }),
+        rule({ labels: { severity: 'critical', backend: 'traces' } }),
+        rule({ name: 'Other' }),
+      ],
+      []
+    );
+    expect(rows.map((r) => r.apart)).toEqual(['logs', 'traces', undefined]);
+    expect(report([rule({ group: 'a' }), rule({ group: 'b' })], []).map((r) => r.apart)).toEqual(['a', 'b']);
+  });
+
+  it('does not count a restart of the evaluator as coming back, unless the alert waits before it fires', () => {
+    const before = firing({});
+    const after = { ...before, start: before.end! + 200, end: before.end! + 900, afterRestart: true };
+    expect(report([rule({})], [before, after])[0].evidence).toMatchObject({ fired: 1, longestSeconds: 1900 });
+    expect(report([rule({ waits: 60 })], [before, after])[0].evidence).toMatchObject({ fired: 2, cameBack: 1 });
+  });
+
+  it('does not blame a sign of life for being on all the time', () => {
+    const always = { ...firing({}), start: now - 20 * DAY, end: undefined };
+    expect(report([rule({ promql: 'vector(1)' })], [always])[0].grade).toBe('healthy');
+    expect(report([rule({})], [always])[0].grade).toBe('left-on');
   });
 
   it('takes off the time an alert is kept on after it ended', () => {

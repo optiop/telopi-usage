@@ -11,6 +11,10 @@ import { Firing, MINUTE } from './grade';
 
 export const STEP = MINUTE;
 
+/** Longer than this without a sample, and an alert was not evaluated, or was off. */
+const UNSEEN = 90;
+const AND = 'and ignoring (alertstate)';
+
 /** The metric alerts are recorded in: ALERTS, or Grafana's own for the rules Grafana runs. */
 export type HistoryMetric = 'ALERTS' | 'GRAFANA_ALERTS';
 
@@ -23,43 +27,58 @@ export interface Sample {
 export interface HistoryAnswers {
   started: Sample[];
   ended: Sample[];
-  /** On when the window begins, and on now. */
+  /** On when the history begins (askedFrom), and on now. */
   onBefore: Sample[];
   onNow: Sample[];
 }
 
 export function historyQueries(metric: HistoryMetric, days: number): Record<keyof HistoryAnswers, string> {
+  const own = metric === 'ALERTS';
   // Grafana also records "no data" and "error" as firing; those are not the alert's own condition.
   // "alerting" and "recovering" are one firing, so the label that tells them apart goes.
-  const firing = (offset = '') =>
-    metric === 'ALERTS'
-      ? `ALERTS{alertstate="firing"}${offset}`
-      : `max without (grafana_alertstate) (GRAFANA_ALERTS{alertstate="firing",grafana_alertstate=~"alerting|recovering"}${offset})`;
-  const earlier = firing(` offset ${STEP}s`);
+  const merge = (q: string) => (own ? q : `max without (grafana_alertstate) (${q})`);
+  const selector = own
+    ? 'ALERTS{alertstate="firing"}'
+    : 'GRAFANA_ALERTS{alertstate="firing",grafana_alertstate=~"alerting|recovering"}';
+  const firing = merge(selector);
   const range = `[${days}d:${STEP}s]`;
+  const earlier = `offset ${STEP}s`;
   // ALERTS_FOR_STATE's value tells a firing that went on through a hole in the history from a new one.
-  const since = (on: string) => (metric === 'ALERTS' ? `ALERTS_FOR_STATE and ignoring (alertstate) (${on})` : on);
+  const since = (on: string) => (own ? `ALERTS_FOR_STATE ${AND} (${on})` : on);
+  const appeared = since(`${firing} unless ${merge(`${selector} ${earlier}`)}`);
+  // When the evaluator restarts, nothing marks the end, and the old firing is seen for five more minutes. One that
+  // starts within them shows only in this: its condition became true after the old one was really last seen.
+  const seenBefore = `timestamp(${selector} ${earlier})`;
+  const changed = since(`(ALERTS_FOR_STATE - ignoring (alertstate) ${seenBefore}) > ${UNSEEN} ${AND} ${firing}`);
   return {
-    started: `(${since(`${firing()} unless ${earlier}`)})${range}`,
-    ended: `(${earlier} unless ${firing()})${range}`,
-    onBefore: since(firing()),
-    onNow: since(firing()),
+    started: `(${own ? `(${appeared}) or (${changed})` : appeared})${range}`,
+    // For the same reason: when it was really last seen, not the minute in which it was gone.
+    ended: `(${merge(`timestamp(${selector} ${earlier})`)} unless ${firing})${range}`,
+    onBefore: since(firing),
+    onNow: since(firing),
   };
+}
+
+export interface RecordedFiring extends Firing {
+  /** Nobody watched for some minutes before it, and the one before it was on until then. */
+  afterRestart?: boolean;
 }
 
 export interface Window {
   from: number;
   to: number;
+  /** The moment onBefore was asked for; see askedFrom. */
+  asked: number;
   /** Stretches [from, to] in which nothing was recorded. */
   holes: Array<[number, number]>;
 }
 
 const NOT_LABELS = new Set(['__name__', 'alertstate', 'grafana_alertstate']);
 
-export function toFirings(answers: HistoryAnswers, window: Window): Firing[] {
+export function toFirings(answers: HistoryAnswers, window: Window): RecordedFiring[] {
   interface Series {
     labels: Record<string, string>;
-    events: Array<{ at: number; kind: 'end' | 'start'; since?: number }>;
+    events: Array<{ at: number; kind: 'end' | 'start'; since?: number; lastSeen?: number }>;
     onNow: boolean;
   }
   const things = new Map<string, Series>();
@@ -80,36 +99,46 @@ export function toFirings(answers: HistoryAnswers, window: Window): Firing[] {
   const since = (value: string) => (Number(value) > 1 ? Number(value) : undefined);
 
   for (const { metric, values } of answers.onBefore) {
-    series(metric).events.push({ at: window.from, kind: 'start', since: since(values[0][1]) });
+    series(metric).events.push({ at: window.asked, kind: 'start', since: since(values[0][1]) });
   }
   for (const { metric, values } of answers.started) {
     series(metric).events.push(...values.map(([at, v]) => ({ at, kind: 'start' as const, since: since(v) })));
   }
   for (const { metric, values } of answers.ended) {
-    // It was last seen a step before the minute in which it was gone.
-    series(metric).events.push(...values.map(([at]) => ({ at: at - STEP, kind: 'end' as const })));
+    series(metric).events.push(...values.map(([at, v]) => ({ at, kind: 'end' as const, lastSeen: Number(v) })));
   }
   for (const { metric } of answers.onNow) {
     series(metric).onNow = true;
   }
 
-  const firings: Firing[] = [];
+  const firings: RecordedFiring[] = [];
   for (const [thing, { labels, events, onNow }] of things) {
     events.sort((a, b) => a.at - b.at || (a.kind === 'start' ? -1 : 1));
-    const own: Array<Firing & { end: number }> = [];
+    const own: Array<RecordedFiring & { end: number; lastSeen: number; marked?: boolean }> = [];
     let open: (typeof own)[number] | undefined;
     for (const e of events) {
-      const last = open ?? own[own.length - 1];
+      const last = own[own.length - 1];
       if (e.kind === 'end') {
-        if (open) {
-          open.end = Math.max(e.at, open.start);
-          open = undefined;
+        const lastSeen = e.lastSeen!;
+        if (open && own.length > 1 && lastSeen <= open.start - STEP) {
+          // Not on once since it seemed to start: its condition came back, but not for long enough.
+          own.pop();
+          close(own[own.length - 1], lastSeen);
+        } else if (open) {
+          close(open, lastSeen);
+          open.marked = e.at - lastSeen < LOOKBACK;
         }
-      } else if (last && wentOn(last.end, e, window.holes)) {
+        open = undefined;
+      } else if (last && ((open && e.since === undefined) || wentOn(last.lastSeen, e, window.holes))) {
         open = last;
       } else {
+        if (open) {
+          // Its end was missed. It was over when the condition became true anew.
+          close(open, Math.min(e.at - STEP, e.since ?? e.at));
+        }
         const start = unseen(e, window) ? Math.min(e.since!, e.at) : e.at;
-        open = { thing, labels, start, end: e.at };
+        const afterRestart = last && !last.marked && e.at - last.lastSeen <= RESTART;
+        open = { thing, labels, start, end: e.at, lastSeen: e.at, afterRestart };
         own.push(open);
       }
     }
@@ -117,10 +146,22 @@ export function toFirings(answers: HistoryAnswers, window: Window): Firing[] {
       open = undefined; // Its end fell at the very edge of the window.
     }
     for (const f of own) {
-      firings.push(f === open ? { thing, labels, start: f.start } : f);
+      const { start, end, afterRestart } = f;
+      firings.push({ thing, labels, start, ...(f === open ? {} : { end }), ...(afterRestart ? { afterRestart } : {}) });
     }
   }
   return firings;
+}
+
+/** How long Prometheus shows a series whose end nobody marked. */
+const LOOKBACK = 5 * MINUTE;
+/** The longest a restart of the evaluator is taken to last. */
+const RESTART = 10 * MINUTE;
+
+/** Starts are seen up to a step late, so ends are rounded the same way: a firing's length is what counts. */
+function close(f: { start: number; end: number; lastSeen: number }, lastSeen: number) {
+  f.lastSeen = lastSeen;
+  f.end = Math.max(f.start, Math.ceil(lastSeen / STEP) * STEP);
 }
 
 /**
@@ -130,7 +171,7 @@ export function toFirings(answers: HistoryAnswers, window: Window): Firing[] {
 function unseen(e: { at: number; since?: number }, window: Window): boolean {
   return (
     e.since !== undefined &&
-    (e.at === window.from || window.holes.some(([, to]) => e.since! < to && Math.abs(e.at - to) <= COVERAGE_STEP))
+    (e.at === window.asked || window.holes.some(([, to]) => e.since! < to && Math.abs(e.at - to) <= COVERAGE_STEP))
   );
 }
 
@@ -138,7 +179,7 @@ function unseen(e: { at: number; since?: number }, window: Window): boolean {
 function wentOn(lastSeen: number, e: { at: number; since?: number }, holes: Window['holes']): boolean {
   if (e.since !== undefined) {
     // The evaluator writes its samples up to a minute behind the clock it notes the start with.
-    return e.since <= lastSeen + STEP;
+    return e.since <= lastSeen + STEP + 1;
   }
   // Only a hole that fills the time between the two: it begins where one stops and ends where the other starts.
   const near = (a: number, b: number) => Math.abs(a - b) <= COVERAGE_STEP;
@@ -147,6 +188,14 @@ function wentOn(lastSeen: number, e: { at: number; since?: number }, holes: Wind
 
 /** The step the history's holes are looked for with; the Prometheus API returns at most 11,000 points. */
 export const COVERAGE_STEP = 5 * MINUTE;
+
+/**
+ * When to ask what was on already: a little after the first moment with data. A
+ * data source that keeps just the 30 days has no answer for their first minutes.
+ */
+export function askedFrom(covered: number[], from: number): number {
+  return covered.length ? covered[0] + 2 * COVERAGE_STEP : from;
+}
 
 /** covered is every COVERAGE_STEP at which anything was received, in order. */
 export function findHoles(covered: number[], from: number, to: number): { holes: Window['holes']; days: number } {

@@ -2,6 +2,7 @@ import { lastValueFrom } from 'rxjs';
 import { getBackendSrv } from '@grafana/runtime';
 import { DAY, Firing, RULES } from './grade';
 import {
+  askedFrom,
   COVERAGE_STEP,
   findHoles,
   HistoryAnswers,
@@ -47,6 +48,7 @@ interface RulesResponse {
         query: string;
         /** Grafana's own rules: the data sources the query reads. */
         queriedDatasourceUIDs?: string[];
+        duration?: number;
         keepFiringFor?: number;
         labels?: Record<string, string>;
         alerts?: Array<{ labels: Record<string, string>; state: string; activeAt?: string }> | null;
@@ -70,7 +72,7 @@ export async function loadAlertReport(sources: Sources, now = Date.now()): Promi
 
   const window = await readWindow(metrics, names, from, to);
   const read = async (metric: HistoryMetric) =>
-    names.has(metric) ? toFirings(await readHistory(metrics, metric, from, to), window) : [];
+    names.has(metric) ? toFirings(await readHistory(metrics, metric, window.asked, to), window) : [];
   const [own, grafanas] = await Promise.all([read('ALERTS'), read('GRAFANA_ALERTS')]);
   const firings = [...own, ...grafanas];
 
@@ -125,6 +127,7 @@ async function readRules(source: string, metrics = source): Promise<AlertRule[]>
         // A query Grafana joined from several, or for another data source, is not PromQL for this one.
         promql: (r.queriedDatasourceUIDs ?? [source]).every((uid) => uid === metrics) ? r.query : undefined,
         labels: r.labels ?? {},
+        waits: r.duration ?? 0,
         keepFiringFor: r.keepFiringFor ?? 0,
         active: (r.alerts ?? []).flatMap(activeFiring),
       }))
@@ -160,12 +163,12 @@ async function labelValues(uid: string, label: string, from: number, to: number)
   return new Set(answer.data);
 }
 
-async function readHistory(uid: string, metric: HistoryMetric, from: number, to: number): Promise<HistoryAnswers> {
+async function readHistory(uid: string, metric: HistoryMetric, asked: number, to: number): Promise<HistoryAnswers> {
   const q = historyQueries(metric, RULES.windowDays);
   const [started, ended, onBefore, onNow] = await Promise.all([
     ask(uid, q.started, to),
     ask(uid, q.ended, to),
-    ask(uid, q.onBefore, from),
+    ask(uid, q.onBefore, asked),
     ask(uid, q.onNow, to),
   ]);
   return { started, ended, onBefore, onNow };
@@ -193,13 +196,6 @@ async function readWindow(
   const [found] = probes.length
     ? await ask(uid, `group({__name__=~"${probes.join('|')}"})[${RULES.windowDays}d:${COVERAGE_STEP}s]`, to)
     : [];
-  return {
-    from,
-    to,
-    ...findHoles(
-      (found?.values ?? []).map(([at]) => at),
-      from,
-      to
-    ),
-  };
+  const covered = (found?.values ?? []).map(([at]) => at);
+  return { from, to, asked: askedFrom(covered, from), ...findHoles(covered, from, to) };
 }

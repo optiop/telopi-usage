@@ -14,6 +14,11 @@ export interface Arriving {
   jobs: ReadonlySet<string>;
 }
 
+/** Whether expr holds with no data at all, like the Watchdog alert many install to show that alerts work. */
+export function isAlwaysOn(expr: string): boolean {
+  return !/\babsent(_over_time)?\b/.test(expr) && canFire(expr, { names: new Set(), jobs: new Set() }) === true;
+}
+
 type Node = ReturnType<typeof parser.parse>['topNode'];
 
 /**

@@ -71,6 +71,8 @@ export interface AlertInput {
   data: DataState;
   /** False when the product it watches sends nothing at all, so that nobody expects it to fire. */
   inUse: boolean;
+  /** True when it is on without any data: a sign of life, meant never to stop. */
+  alwaysOn?: boolean;
   /** False when nothing records when this alert fires; its firings are then only what is on now. */
   recorded: boolean;
 }
@@ -113,7 +115,7 @@ function pick(alert: AlertInput, e: Evidence, period: Period): Grade {
   if (e.fired === 0 && alert.data === 'missing') {
     return alert.inUse ? 'cannot-fire' : 'not-in-use';
   }
-  if (e.longestSeconds >= leftOnAfter(alert.name)) {
+  if (!alert.alwaysOn && e.longestSeconds >= leftOnAfter(alert.name)) {
     return 'left-on';
   }
   if (!alert.recorded) {

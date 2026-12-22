@@ -1,5 +1,6 @@
 import { AlertInput, DataState, DAY, Firing, GRADES, gradeAlert, GradedAlert, Period } from './grade';
-import { Arriving, canFire } from './promql';
+import { RecordedFiring } from './history';
+import { Arriving, canFire, isAlwaysOn } from './promql';
 
 /** Puts the alert rules, their history and the arriving data together into the report card. */
 
@@ -14,6 +15,8 @@ export interface AlertRule {
   /** PromQL; unset when it is something else, such as a question to logs. */
   promql?: string;
   labels: Record<string, string>;
+  /** How long its condition must hold before it fires, in seconds. */
+  waits: number;
   /** How long it stays on after its condition has ended, in seconds. */
   keepFiringFor: number;
   /** Since when its firings are recorded, in Unix seconds; unset when nothing records them. */
@@ -27,6 +30,9 @@ export interface ReportRow extends GradedAlert {
   folder: string;
   group: string;
   uid?: string;
+  alwaysOn: boolean;
+  /** What tells it from other rules with its name, when there are any. */
+  apart?: string;
 }
 
 /**
@@ -36,7 +42,12 @@ export interface ReportRow extends GradedAlert {
  */
 export const BUILT_IN_FOLDER = 'telopi';
 
-export function buildReport(rules: AlertRule[], firings: Firing[], arriving: Arriving, period: Period): ReportRow[] {
+export function buildReport(
+  rules: AlertRule[],
+  firings: RecordedFiring[],
+  arriving: Arriving,
+  period: Period
+): ReportRow[] {
   const data = rules.map((r) => dataState(r, arriving));
 
   const groupKey = (r: AlertRule) => JSON.stringify([r.source, r.folder, r.group]);
@@ -44,7 +55,7 @@ export function buildReport(rules: AlertRule[], firings: Firing[], arriving: Arr
     rules.filter((r, i) => data[i] !== 'missing' || r.folder !== BUILT_IN_FOLDER).map((r) => groupKey(r))
   );
 
-  const history = new Map<AlertRule, Firing[]>();
+  const history = new Map<AlertRule, RecordedFiring[]>();
   for (const f of firings) {
     const rule = ruleOf(f, rules);
     if (rule) {
@@ -54,13 +65,19 @@ export function buildReport(rules: AlertRule[], firings: Firing[], arriving: Arr
     }
   }
 
+  const sameName = new Map<string, AlertRule[]>();
+  for (const r of rules) {
+    sameName.set(r.name, [...(sameName.get(r.name) ?? []), r]);
+  }
+
   const rows = rules.map((r, i): ReportRow => {
     const recorded = r.recordedSince !== undefined;
     const ownDays = recorded ? (period.now - r.recordedSince!) / DAY : 0;
     const input: AlertInput = {
       name: r.name,
-      firings: recorded ? (history.get(r) ?? []) : r.active,
+      firings: recorded ? joinRestarts(history.get(r) ?? [], r) : r.active,
       data: data[i],
+      alwaysOn: r.promql !== undefined && isAlwaysOn(r.promql),
       inUse: groupsInUse.has(groupKey(r)),
       recorded,
     };
@@ -70,6 +87,8 @@ export function buildReport(rules: AlertRule[], firings: Firing[], arriving: Arr
       folder: r.folder,
       group: r.group,
       uid: r.uid,
+      alwaysOn: input.alwaysOn!,
+      apart: whatTellsApart(r, sameName.get(r.name)!),
     };
   });
   return rows.sort(
@@ -78,6 +97,16 @@ export function buildReport(rules: AlertRule[], firings: Firing[], arriving: Arr
       b.evidence.fired - a.evidence.fired ||
       a.name.localeCompare(b.name)
   );
+}
+
+function whatTellsApart(rule: AlertRule, same: AlertRule[]): string | undefined {
+  if (same.length < 2) {
+    return undefined;
+  }
+  const labels = Object.keys(rule.labels)
+    .filter((k) => !rule.labels[k].includes('{{') && same.some((r) => r.labels[k] !== rule.labels[k]))
+    .map((k) => rule.labels[k]);
+  return labels.join(', ') || rule.group;
 }
 
 function dataState(rule: AlertRule, arriving: Arriving): DataState {
@@ -110,7 +139,31 @@ function ruleOf(firing: Firing, rules: AlertRule[]): AlertRule | undefined {
   return best;
 }
 
+/**
+ * A restarted evaluator remembers since when a condition holds only for alerts
+ * that wait before they fire. Any other seems to begin anew, though most likely
+ * it was on all along.
+ */
+function joinRestarts(firings: RecordedFiring[], rule: AlertRule): Firing[] {
+  if (rule.waits > 0) {
+    return firings;
+  }
+  const joined: Firing[] = [];
+  const latest = new Map<string, Firing>();
+  for (const f of firings) {
+    const before = latest.get(f.thing);
+    if (f.afterRestart && before) {
+      before.end = f.end;
+    } else {
+      const own = { ...f };
+      latest.set(f.thing, own);
+      joined.push(own);
+    }
+  }
+  return joined;
+}
+
 /** An alert told to stay on for a while looks longer, and comes back sooner, than what it reports. */
-function withoutKeeping(f: Firing, rule: AlertRule): Firing {
+function withoutKeeping(f: RecordedFiring, rule: AlertRule): RecordedFiring {
   return f.end === undefined ? f : { ...f, end: Math.max(f.start, f.end - rule.keepFiringFor) };
 }

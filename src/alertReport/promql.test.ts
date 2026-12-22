@@ -1,4 +1,4 @@
-import { canFire } from './promql';
+import { canFire, isAlwaysOn } from './promql';
 
 const arriving = {
   names: new Set(['up', 'cpu', 'memory', 'kube_pod_status_phase', 'process_start_time_seconds']),
@@ -47,4 +47,11 @@ describe('canFire', () => {
   it.each(['', 'cpu >', 'sum(rate({app="shop"} |= "error" [5m])) > 5'])('does not judge %j', (expr) => {
     expect(canFire(expr, arriving)).toBeUndefined();
   });
+});
+
+it('knows an alert that is meant to be on all the time', () => {
+  expect(isAlwaysOn('vector(1)')).toBe(true);
+  expect(isAlwaysOn('vector(1) unless on () (failed > 0)')).toBe(true);
+  expect(isAlwaysOn('up == 0')).toBe(false);
+  expect(isAlwaysOn('absent(up)')).toBe(false);
 });
