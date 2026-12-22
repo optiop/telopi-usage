@@ -34,6 +34,8 @@ const covered = {
   values: Array.from({ length: 30 * 288 }, (_, i) => [now - 30 * DAY + i * 300, '1']),
 };
 
+beforeEach(() => fetch.mockReset());
+
 it('reads rules and history through the data source and grades them', async () => {
   serve({
     rules: {
@@ -101,4 +103,32 @@ it("judges Grafana's own rules by their query, when it is for this data source",
     ['Blind', 'cannot-fire'],
     ['Elsewhere', 'quiet'],
   ]);
+});
+
+it('asks for the history in slices that meet, and counts what lies on an edge once', async () => {
+  const edge = now - 12 * DAY;
+  serve({
+    rules: { metrics: group(rule('Down', 'up == 0', { duration: 60 })), grafana: group() },
+    queries: [['group(', [covered]]],
+  });
+  const others = fetch.getMockImplementation()!;
+  fetch.mockImplementation((request: { params?: Record<string, string> }) => {
+    const { query = '', time } = request.params ?? {};
+    const slice = Number(time);
+    const within = (at: number, value: number) =>
+      at <= slice && at >= slice - 6 * DAY ? [{ metric: down, values: [[at, String(value)]] }] : [];
+    if (query.includes('ALERTS_FOR_STATE - ignoring')) {
+      return of({ data: { data: { result: within(edge, edge - 60) } } });
+    }
+    if (query.startsWith('(timestamp(')) {
+      return of({ data: { data: { result: within(edge + 600, edge + 540) } } });
+    }
+    return others(request);
+  });
+  const { rows } = await loadAlertReport({ metrics: 'metrics' }, now * 1000);
+  expect(rows[0].evidence).toMatchObject({ fired: 1, longestSeconds: 540, onNow: false });
+  const times = fetch.mock.calls
+    .filter(([r]) => r.params?.query?.startsWith('(timestamp('))
+    .map(([r]) => (now - Number(r.params.time)) / DAY);
+  expect([...new Set(times)].sort((a, b) => a - b)).toEqual([0, 6, 12, 18, 24]);
 });

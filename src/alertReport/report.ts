@@ -1,5 +1,5 @@
-import { AlertInput, DataState, DAY, Firing, GRADES, gradeAlert, GradedAlert, Period } from './grade';
-import { RecordedFiring } from './history';
+import { AlertInput, DataState, DAY, Firing, GRADES, gradeAlert, GradedAlert, MINUTE, Period } from './grade';
+import { RecordedFiring, STEP } from './history';
 import { Arriving, canFire, isAlwaysOn } from './promql';
 
 /** Puts the alert rules, their history and the arriving data together into the report card. */
@@ -15,6 +15,8 @@ export interface AlertRule {
   /** PromQL; unset when it is something else, such as a question to logs. */
   promql?: string;
   labels: Record<string, string>;
+  /** How often it is checked, in seconds. */
+  every?: number;
   /** How long its condition must hold before it fires, in seconds. */
   waits: number;
   /** How long it stays on after its condition has ended, in seconds. */
@@ -30,7 +32,11 @@ export interface ReportRow extends GradedAlert {
   folder: string;
   group: string;
   uid?: string;
+  every?: number;
   alwaysOn: boolean;
+  data: DataState;
+  /** Days for which its firings are recorded. */
+  historyDays: number;
   /** What tells it from other rules with its name, when there are any. */
   apart?: string;
 }
@@ -73,21 +79,25 @@ export function buildReport(
   const rows = rules.map((r, i): ReportRow => {
     const recorded = r.recordedSince !== undefined;
     const ownDays = recorded ? (period.now - r.recordedSince!) / DAY : 0;
+    const historyDays = Math.min(period.historyDays, ownDays);
     const input: AlertInput = {
       name: r.name,
-      firings: recorded ? joinRestarts(history.get(r) ?? [], r) : r.active,
+      firings: recorded ? joinUnmarked(history.get(r) ?? [], r) : r.active,
       data: data[i],
       alwaysOn: r.promql !== undefined && isAlwaysOn(r.promql),
       inUse: groupsInUse.has(groupKey(r)),
       recorded,
     };
     return {
-      ...gradeAlert(input, { ...period, historyDays: Math.min(period.historyDays, ownDays) }),
+      ...gradeAlert(input, { ...period, historyDays }),
       source: r.source,
       folder: r.folder,
       group: r.group,
       uid: r.uid,
+      every: r.every,
       alwaysOn: input.alwaysOn!,
+      data: input.data,
+      historyDays,
       apart: whatTellsApart(r, sameName.get(r.name)!),
     };
   });
@@ -139,20 +149,25 @@ function ruleOf(firing: Firing, rules: AlertRule[]): AlertRule | undefined {
   return best;
 }
 
+/** The longest a restart of the evaluator is taken to last. */
+const RESTART = 10 * MINUTE;
+
 /**
+ * Joins firings that only seem to be two, as nothing marked an end between them.
+ *
  * A restarted evaluator remembers since when a condition holds only for alerts
- * that wait before they fire. Any other seems to begin anew, though most likely
- * it was on all along.
+ * that wait before they fire; any other begins anew, though most likely it was
+ * on all along. And a rule of Grafana's is seen for five minutes after each
+ * check, so one checked less often comes and goes between its checks.
  */
-function joinRestarts(firings: RecordedFiring[], rule: AlertRule): Firing[] {
-  if (rule.waits > 0) {
-    return firings;
-  }
+function joinUnmarked(firings: RecordedFiring[], rule: AlertRule): Firing[] {
+  const grafanas = rule.uid !== undefined;
+  const longest = grafanas ? Math.max(RESTART, (rule.every ?? 0) + 2 * STEP) : rule.waits > 0 ? 0 : RESTART;
   const joined: Firing[] = [];
   const latest = new Map<string, Firing>();
   for (const f of firings) {
     const before = latest.get(f.thing);
-    if (f.afterRestart && before) {
+    if (before && f.unmarkedGap !== undefined && f.unmarkedGap <= longest) {
       before.end = f.end;
     } else {
       const own = { ...f };

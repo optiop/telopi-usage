@@ -82,7 +82,7 @@ export interface Evidence {
   fired: number;
   /** The same with starts close together counted once. */
   occasions: number;
-  /** Different days (UTC) with an occasion. */
+  /** Different days (UTC) with an occasion; the window touches one more than it is long. */
   days: number;
   cameBack: number;
   /** Over within RULES.shortFiring. */
@@ -175,7 +175,7 @@ function weigh(firings: Firing[], now: number): Evidence {
   return {
     fired: sorted.length,
     occasions,
-    days: days.size,
+    days: Math.min(days.size, RULES.windowDays),
     cameBack,
     short,
     longestSeconds,

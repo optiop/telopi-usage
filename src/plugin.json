@@ -5,13 +5,8 @@
   "id": "optiop-telopiusage-app",
   "autoEnabled": true,
   "info": {
-    "keywords": [
-      "app",
-      "telopi",
-      "usage",
-      "costs"
-    ],
-    "description": "See which data costs you the most, and what you could stop sending",
+    "keywords": ["app", "telopi", "usage", "costs", "alerts"],
+    "description": "See which data costs you the most, and which of your alerts need a look",
     "author": {
       "name": "Optiop"
     },
@@ -30,6 +25,12 @@
       "path": "/a/%PLUGIN_ID%/usage",
       "addToNav": true,
       "defaultNav": true
+    },
+    {
+      "type": "page",
+      "name": "Alert report",
+      "path": "/a/%PLUGIN_ID%/alert-report",
+      "addToNav": true
     }
   ],
   "dependencies": {

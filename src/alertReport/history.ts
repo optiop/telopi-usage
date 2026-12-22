@@ -32,6 +32,7 @@ export interface HistoryAnswers {
   onNow: Sample[];
 }
 
+/** started and ended cover the days before the moment they are asked for. */
 export function historyQueries(metric: HistoryMetric, days: number): Record<keyof HistoryAnswers, string> {
   const own = metric === 'ALERTS';
   // Grafana also records "no data" and "error" as firing; those are not the alert's own condition.
@@ -60,8 +61,8 @@ export function historyQueries(metric: HistoryMetric, days: number): Record<keyo
 }
 
 export interface RecordedFiring extends Firing {
-  /** Nobody watched for some minutes before it, and the one before it was on until then. */
-  afterRestart?: boolean;
+  /** Set when nothing marked the end of the one before it: seconds since that was last seen. */
+  unmarkedGap?: number;
 }
 
 export interface Window {
@@ -137,8 +138,8 @@ export function toFirings(answers: HistoryAnswers, window: Window): RecordedFiri
           close(open, Math.min(e.at - STEP, e.since ?? e.at));
         }
         const start = unseen(e, window) ? Math.min(e.since!, e.at) : e.at;
-        const afterRestart = last && !last.marked && e.at - last.lastSeen <= RESTART;
-        open = { thing, labels, start, end: e.at, lastSeen: e.at, afterRestart };
+        const unmarkedGap = last && !last.marked ? e.at - last.lastSeen : undefined;
+        open = { thing, labels, start, end: e.at, lastSeen: e.at, unmarkedGap };
         own.push(open);
       }
     }
@@ -146,8 +147,14 @@ export function toFirings(answers: HistoryAnswers, window: Window): RecordedFiri
       open = undefined; // Its end fell at the very edge of the window.
     }
     for (const f of own) {
-      const { start, end, afterRestart } = f;
-      firings.push({ thing, labels, start, ...(f === open ? {} : { end }), ...(afterRestart ? { afterRestart } : {}) });
+      const { start, end, unmarkedGap } = f;
+      firings.push({
+        thing,
+        labels,
+        start,
+        ...(f === open ? {} : { end }),
+        ...(unmarkedGap === undefined ? {} : { unmarkedGap }),
+      });
     }
   }
   return firings;
@@ -155,8 +162,6 @@ export function toFirings(answers: HistoryAnswers, window: Window): RecordedFiri
 
 /** How long Prometheus shows a series whose end nobody marked. */
 const LOOKBACK = 5 * MINUTE;
-/** The longest a restart of the evaluator is taken to last. */
-const RESTART = 10 * MINUTE;
 
 /** Starts are seen up to a step late, so ends are rounded the same way: a firing's length is what counts. */
 function close(f: { start: number; end: number; lastSeen: number }, lastSeen: number) {

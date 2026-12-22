@@ -41,6 +41,7 @@ interface RulesResponse {
     groups: Array<{
       name: string;
       file: string;
+      interval?: number;
       rules: Array<{
         type: string;
         name: string;
@@ -76,8 +77,8 @@ export async function loadAlertReport(sources: Sources, now = Date.now()): Promi
   const [own, grafanas] = await Promise.all([read('ALERTS'), read('GRAFANA_ALERTS')]);
   const firings = [...own, ...grafanas];
 
-  // Whether, and since when, other rulers' alerts are recorded here shows only once one has been on. That errs
-  // towards "too early": right after somebody switches the recording on, silence says nothing yet.
+  // Whether, and since when, other rulers' alerts are recorded here shows only once one has been on. Until then the
+  // page says that there is no record, not that none is kept: silence looks the same.
   const logNames = (ofLogs ?? []).map((r) => r.name);
   const [logsSince, grafanaSince] = await Promise.all([
     logNames.length && names.has('ALERTS')
@@ -86,8 +87,11 @@ export async function loadAlertReport(sources: Sources, now = Date.now()): Promi
     names.has('GRAFANA_ALERTS') ? firstRecorded(metrics, 'GRAFANA_ALERTS', to) : undefined,
   ]);
 
+  // An alert is on, yet none was ever recorded here: the rules run somewhere that keeps its history elsewhere.
+  const kept = names.has('ALERTS') || !(ofMetrics ?? []).some((r) => r.active.length > 0);
+
   const rules: AlertRule[] = [
-    ...(ofMetrics ?? []).map((r) => ({ ...r, recordedSince: from })),
+    ...(ofMetrics ?? []).map((r) => ({ ...r, recordedSince: kept ? from : undefined })),
     ...(ofLogs ?? []).map((r) => ({ ...r, promql: undefined, recordedSince: logsSince })),
     ...(ofGrafana ?? []).map((r) => ({ ...r, recordedSince: grafanaSince })),
   ];
@@ -98,11 +102,12 @@ export async function loadAlertReport(sources: Sources, now = Date.now()): Promi
   };
 }
 
-/** undefined when it failed: the other rules are still worth showing. */
+/** undefined when it failed: the other rules are still worth showing. A place without rules answers with none. */
 async function settle<T>(p: Promise<T>): Promise<T | undefined> {
   try {
     return await p;
-  } catch {
+  } catch (e) {
+    console.error('Alert report: could not read alert rules:', e);
     return undefined;
   }
 }
@@ -127,6 +132,7 @@ async function readRules(source: string, metrics = source): Promise<AlertRule[]>
         // A query Grafana joined from several, or for another data source, is not PromQL for this one.
         promql: (r.queriedDatasourceUIDs ?? [source]).every((uid) => uid === metrics) ? r.query : undefined,
         labels: r.labels ?? {},
+        every: g.interval,
         waits: r.duration ?? 0,
         keepFiringFor: r.keepFiringFor ?? 0,
         active: (r.alerts ?? []).flatMap(activeFiring),
@@ -163,11 +169,16 @@ async function labelValues(uid: string, label: string, from: number, to: number)
   return new Set(answer.data);
 }
 
+/** The window is asked for in slices, side by side: several times faster, and further from a data source's limits. */
+const SLICE_DAYS = 6;
+
 async function readHistory(uid: string, metric: HistoryMetric, asked: number, to: number): Promise<HistoryAnswers> {
-  const q = historyQueries(metric, RULES.windowDays);
+  const q = historyQueries(metric, SLICE_DAYS);
+  const slices = Array.from({ length: RULES.windowDays / SLICE_DAYS }, (_, i) => to - i * SLICE_DAYS * DAY);
+  const sliced = async (query: string) => (await Promise.all(slices.map((at) => ask(uid, query, at)))).flat();
   const [started, ended, onBefore, onNow] = await Promise.all([
-    ask(uid, q.started, to),
-    ask(uid, q.ended, to),
+    sliced(q.started),
+    sliced(q.ended),
     ask(uid, q.onBefore, asked),
     ask(uid, q.onNow, to),
   ]);

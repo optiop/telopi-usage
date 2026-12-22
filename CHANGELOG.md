@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-- The calculation behind a report card for alerts: which ones cannot fire, stay
-  on for days, go on and off, or are too noisy, from the last 30 days. Nothing
-  shows it yet; the page follows once its design is agreed (PLT-335,
-  [#15](https://github.com/optiop/telopi-usage/pull/15)).
+- New page **Alert report**: which of your alerts cannot fire, stay on for days,
+  go on and off, or are too noisy, from the last 30 days, and why. It works in
+  any Grafana with Prometheus or Mimir, and says what is missing where it cannot
+  answer (PLT-335, [#15](https://github.com/optiop/telopi-usage/pull/15) and the
+  page's own pull request).
 - The numbers count only what still receives data, as the bill and the Telopi
   panel do. Before, they also counted what had stopped a while ago, so they
   read higher than the bill (PLT-199,

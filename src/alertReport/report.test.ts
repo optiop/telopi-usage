@@ -9,7 +9,7 @@ import recorded from './testdata/thirty-days.json';
  * numbers are the ones the study of PLT-335 found by other means: a script over
  * every sample, and SQL. They must not change unless the rules in grade.ts do.
  * One differs on purpose: five of the study's 42 firings of ContainerOOMKilled
- * followed a restart of the evaluator (see joinRestarts).
+ * followed a restart of the evaluator (see joinUnmarked).
  */
 describe('thirty real days', () => {
   // The minutes with data, as first and last of each stretch.
@@ -140,9 +140,32 @@ describe('which rule a firing belongs to', () => {
 
   it('does not count a restart of the evaluator as coming back, unless the alert waits before it fires', () => {
     const before = firing({});
-    const after = { ...before, start: before.end! + 200, end: before.end! + 900, afterRestart: true };
+    const after = { ...before, start: before.end! + 200, end: before.end! + 900, unmarkedGap: 200 };
     expect(report([rule({})], [before, after])[0].evidence).toMatchObject({ fired: 1, longestSeconds: 1900 });
     expect(report([rule({ waits: 60 })], [before, after])[0].evidence).toMatchObject({ fired: 2, cameBack: 1 });
+  });
+
+  it('takes a rule of Grafana that is checked every 15 minutes as on between its checks', () => {
+    const labels = { alertname: 'Slow', grafana_rule_uid: 'u' };
+    const seen = Array.from({ length: 100 }, (_, i) => ({
+      thing: 'a',
+      labels,
+      start: now - 3 * DAY + i * 900,
+      end: now - 3 * DAY + i * 900,
+      ...(i ? { unmarkedGap: 900 } : {}),
+    }));
+    const slow = rule({ name: 'Slow', uid: 'u', every: 900, waits: 1800 });
+    expect(report([slow], seen)[0]).toMatchObject({ grade: 'left-on', evidence: { fired: 1 } });
+    expect(report([{ ...slow, every: 60 }], seen)[0].evidence.fired).toBe(100);
+  });
+
+  it('does not count more days than the report is long', () => {
+    const daily = Array.from({ length: 31 }, (_, i) => ({
+      ...firing({}),
+      start: now - i * DAY,
+      end: now - i * DAY + 60,
+    }));
+    expect(report([rule({})], daily)[0].evidence.days).toBe(30);
   });
 
   it('does not blame a sign of life for being on all the time', () => {

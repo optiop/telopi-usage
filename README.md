@@ -17,7 +17,11 @@ with one page:
   series are "data streams", metric names "measurements" and labels "tags";
   dropping data is set in the Telopi panel's Data rules.
 
-### Alert report card (no page yet)
+### Alert report
+
+The page **Alert report** (`/a/optiop-telopiusage-app/alert-report`,
+`src/pages/AlertReport`) shows which alerts need a look and why. It is worked out
+each time the page opens; nothing is stored.
 
 `src/alertReport` grades every alert rule by its last 30 days (PLT-335). It asks
 only this Grafana and its data sources, never Telopi's API, so it also works in
@@ -27,11 +31,30 @@ a Grafana that Telopi does not run.
   imports, so that Telopi's portal can use the file with its own alert history.
 - `promql.ts`: whether an alert can fire at all with the data that arrives.
 - `history.ts`: the queries for the alert history, and what they mean.
-- `report.ts`: puts rules, history and data together. `load.ts` reads them.
+- `report.ts`: puts rules, history and data together. `load.ts` reads them, the
+  history in slices of 6 days at once, which is several times faster than 30 days
+  in one.
 - `testdata/thirty-days.json`: thirty days of a cluster of ours with the names
   replaced; its test holds the grades to the ones the study found.
 
-What a self-hosted Grafana needs:
+Two things it takes care of:
+
+- When the program that checks the rules restarts, the old firing stays visible
+  for five more minutes and a rule without `for` starts a new one. Those are
+  joined, so a restart is not counted as firing again.
+- An alert that is on by design, without looking at any data (a watchdog), is
+  never "left on".
+
+Grafana lists the page under _More apps > Telopi Usage_. An app cannot choose
+another place for a page; the person who runs the Grafana can, for example among
+the alerting pages:
+
+```ini
+[navigation.app_standalone_pages]
+/a/optiop-telopiusage-app/alert-report = alerting 100
+```
+
+#### What a self-hosted Grafana needs
 
 | | |
 | --- | --- |
