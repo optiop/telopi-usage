@@ -74,14 +74,20 @@ export async function loadAlertReport(sources: Sources, now = Date.now()): Promi
   const [own, grafanas] = await Promise.all([read('ALERTS'), read('GRAFANA_ALERTS')]);
   const firings = [...own, ...grafanas];
 
-  // Loki records its alerts only when told to write them to a Prometheus; one trace of one is proof.
+  // Whether, and since when, other rulers' alerts are recorded here shows only once one has been on. That errs
+  // towards "too early": right after somebody switches the recording on, silence says nothing yet.
   const logNames = (ofLogs ?? []).map((r) => r.name);
-  const logsRecorded = logNames.length > 0 && (await anyRecorded(metrics, logNames, to));
+  const [logsSince, grafanaSince] = await Promise.all([
+    logNames.length && names.has('ALERTS')
+      ? firstRecorded(metrics, `ALERTS{alertname=~"${anyOf(logNames)}"}`, to)
+      : undefined,
+    names.has('GRAFANA_ALERTS') ? firstRecorded(metrics, 'GRAFANA_ALERTS', to) : undefined,
+  ]);
 
-  const rules = [
-    ...(ofMetrics ?? []).map((r) => ({ ...r, recorded: true })),
-    ...(ofLogs ?? []).map((r) => ({ ...r, promql: undefined, recorded: logsRecorded })),
-    ...(ofGrafana ?? []).map((r) => ({ ...r, recorded: names.has('GRAFANA_ALERTS') })),
+  const rules: AlertRule[] = [
+    ...(ofMetrics ?? []).map((r) => ({ ...r, recordedSince: from })),
+    ...(ofLogs ?? []).map((r) => ({ ...r, promql: undefined, recordedSince: logsSince })),
+    ...(ofGrafana ?? []).map((r) => ({ ...r, recordedSince: grafanaSince })),
   ];
   return {
     rows: buildReport(rules, firings, { names, jobs }, { now: to, historyDays: window.days }),
@@ -105,7 +111,7 @@ async function get<T>(url: string, params?: Record<string, string>): Promise<T> 
 }
 
 /** The rules of a data source, or Grafana's own; Grafana answers for both in Prometheus' shape. */
-async function readRules(source: string, metrics = source): Promise<Array<Omit<AlertRule, 'recorded'>>> {
+async function readRules(source: string, metrics = source): Promise<AlertRule[]> {
   const answer = await get<RulesResponse>(`/api/prometheus/${encodeURIComponent(source)}/api/v1/rules`);
   return answer.data.groups.flatMap((g) =>
     g.rules
@@ -165,10 +171,15 @@ async function readHistory(uid: string, metric: HistoryMetric, from: number, to:
   return { started, ended, onBefore, onNow };
 }
 
-async function anyRecorded(uid: string, alerts: string[], to: number): Promise<boolean> {
-  const names = alerts.map((n) => n.replace(/[^\w ]/g, '.')).join('|');
-  const found = await ask(uid, `count(count_over_time(ALERTS{alertname=~"${names}"}[${RULES.windowDays}d]))`, to);
-  return found.length > 0;
+/** A pattern for any of these alert names; what is special in a pattern becomes "any character". */
+function anyOf(alerts: string[]): string {
+  return alerts.map((n) => n.replace(/[^\w ]/g, '.')).join('|');
+}
+
+async function firstRecorded(uid: string, selector: string, to: number): Promise<number | undefined> {
+  const window = `[${RULES.windowDays}d:${COVERAGE_STEP}s]`;
+  const [found] = await ask(uid, `min(min_over_time(timestamp(${selector})${window}))`, to);
+  return found && Number(found.values[0][1]);
 }
 
 async function readWindow(

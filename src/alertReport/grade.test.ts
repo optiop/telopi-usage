@@ -91,12 +91,19 @@ describe('too noisy', () => {
   });
   it('counts things that start together as one occasion', () => {
     const together = Array.from({ length: 3 }, (_, d) =>
-      Array.from({ length: 10 }, (_, i) => firing(monday + d * DAY + i * MINUTE, HOUR, `server-${i}`))
+      Array.from({ length: 10 }, (_, i) => firing(monday + d * DAY + i * 20, HOUR, `server-${i}`))
     ).flat();
     const { grade: g, evidence } = gradeAlert(alert({ firings: together }), full);
     expect(g).toBe('healthy');
     expect(evidence).toMatchObject({ fired: 30, occasions: 3, days: 3 });
   });
+});
+
+it('sees an alert that never stops starting', () => {
+  const firings = Array.from({ length: 2880 }, (_, i) => firing(monday + i * 5 * MINUTE, 3 * MINUTE, `pod-${i % 40}`));
+  const { grade: g, evidence } = gradeAlert(alert({ firings }), full);
+  expect(g).toBe('too-noisy');
+  expect(evidence).toMatchObject({ occasions: 1440, days: 11 });
 });
 
 describe('the culprit', () => {

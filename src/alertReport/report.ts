@@ -1,4 +1,4 @@
-import { AlertInput, DataState, Firing, GRADES, gradeAlert, GradedAlert, Period } from './grade';
+import { AlertInput, DataState, DAY, Firing, GRADES, gradeAlert, GradedAlert, Period } from './grade';
 import { Arriving, canFire } from './promql';
 
 /** Puts the alert rules, their history and the arriving data together into the report card. */
@@ -16,8 +16,8 @@ export interface AlertRule {
   labels: Record<string, string>;
   /** How long it stays on after its condition has ended, in seconds. */
   keepFiringFor: number;
-  /** Whether something records when it fires. */
-  recorded: boolean;
+  /** Since when its firings are recorded, in Unix seconds; unset when nothing records them. */
+  recordedSince?: number;
   /** What is on now, as the rule's own state says. */
   active: Firing[];
 }
@@ -48,19 +48,29 @@ export function buildReport(rules: AlertRule[], firings: Firing[], arriving: Arr
   for (const f of firings) {
     const rule = ruleOf(f, rules);
     if (rule) {
-      history.set(rule, [...(history.get(rule) ?? []), withoutKeeping(f, rule)]);
+      const own = history.get(rule) ?? [];
+      own.push(withoutKeeping(f, rule));
+      history.set(rule, own);
     }
   }
 
   const rows = rules.map((r, i): ReportRow => {
+    const recorded = r.recordedSince !== undefined;
+    const ownDays = recorded ? (period.now - r.recordedSince!) / DAY : 0;
     const input: AlertInput = {
       name: r.name,
-      firings: r.recorded ? (history.get(r) ?? []) : r.active,
+      firings: recorded ? (history.get(r) ?? []) : r.active,
       data: data[i],
       inUse: groupsInUse.has(groupKey(r)),
-      recorded: r.recorded,
+      recorded,
     };
-    return { ...gradeAlert(input, period), source: r.source, folder: r.folder, group: r.group, uid: r.uid };
+    return {
+      ...gradeAlert(input, { ...period, historyDays: Math.min(period.historyDays, ownDays) }),
+      source: r.source,
+      folder: r.folder,
+      group: r.group,
+      uid: r.uid,
+    };
   });
   return rows.sort(
     (a, b) =>
@@ -88,7 +98,7 @@ function ruleOf(firing: Firing, rules: AlertRule[]): AlertRule | undefined {
   let best: AlertRule | undefined;
   let bestCount = -1;
   for (const r of rules) {
-    if (r.uid || !r.recorded || r.name !== firing.labels.alertname) {
+    if (r.uid || r.recordedSince === undefined || r.name !== firing.labels.alertname) {
       continue;
     }
     const fixed = Object.entries(r.labels).filter(([, v]) => !v.includes('{{'));

@@ -1,4 +1,4 @@
-import { Firing } from './grade';
+import { DAY, Firing } from './grade';
 import { HistoryAnswers, toFirings } from './history';
 import { AlertRule, buildReport } from './report';
 import recorded from './testdata/thirty-days.json';
@@ -11,7 +11,7 @@ import recorded from './testdata/thirty-days.json';
  */
 describe('thirty real days', () => {
   const rules = recorded.rules.map(
-    (r) => ({ ...r, source: 'metrics', recorded: true, active: [] }) as unknown as AlertRule
+    (r) => ({ ...r, source: 'metrics', recordedSince: 0, active: [] }) as unknown as AlertRule
   );
   const rows = buildReport(
     rules,
@@ -79,7 +79,7 @@ describe('which rule a firing belongs to', () => {
     promql: 'disk > 90',
     labels: {},
     keepFiringFor: 0,
-    recorded: true,
+    recordedSince: 0,
     active: [],
     ...over,
   });
@@ -122,8 +122,13 @@ describe('which rule a firing belongs to', () => {
     expect(report([rule({ folder: 'telopi' })], [], [])[0].grade).toBe('not-in-use');
   });
 
+  it('does not call a rule quiet whose recording began yesterday', () => {
+    expect(report([rule({ recordedSince: now - DAY })], [])[0].grade).toBe('too-early');
+    expect(report([rule({ recordedSince: now - 20 * DAY })], [])[0].grade).toBe('quiet');
+  });
+
   it('judges a rule without recorded history only by what is on now', () => {
-    const logs = rule({ promql: undefined, recorded: false });
+    const logs = rule({ promql: undefined, recordedSince: undefined });
     expect(report([logs], [firing({})])[0]).toMatchObject({ grade: 'no-history', evidence: { fired: 0 } });
     const on = { thing: 'a', labels: {}, start: now - 90_000 };
     expect(report([{ ...logs, active: [on] }], [])[0].grade).toBe('left-on');

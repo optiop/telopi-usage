@@ -72,12 +72,23 @@ it('knows an alert that was on before the window, all through it, or is on now',
   expect(firings({ started: at([t, t]), onNow: at([to, t]) })).toEqual([[t, undefined]]);
 });
 
+it('takes the real start of an alert that began in a hole', () => {
+  const since = from - 10 * DAY;
+  expect(
+    firings({ started: at([from + HOUR, since]), ended: at([from + 2 * HOUR, 1]) }, [[from, from + HOUR + MINUTE]])
+  ).toEqual([[since, from + 2 * HOUR - MINUTE]]);
+  // One that has waited since before a hole that ended long ago fired when it was seen to.
+  expect(firings({ started: at([t, t - HOUR]), onNow: at([to, 1]) }, [[from, from + HOUR]])).toEqual([[t, undefined]]);
+});
+
 it('counts a fresh start while its end was missed', () => {
   expect(firings({ started: at([t, t], [t + HOUR, t + HOUR]), ended: at([t + 2 * HOUR, 1]) })).toHaveLength(2);
 });
 
 it('leaves out what Grafana records for missing data and errors', () => {
   expect(historyQueries('GRAFANA_ALERTS', 30).started).toContain('grafana_alertstate=~"alerting|recovering"');
+  // One firing recovers and alerts again without ending.
+  expect(historyQueries('GRAFANA_ALERTS', 30).ended.match(/max without \(grafana_alertstate\)/g)).toHaveLength(2);
   expect(historyQueries('GRAFANA_ALERTS', 30).started).not.toContain('ALERTS_FOR_STATE');
 });
 

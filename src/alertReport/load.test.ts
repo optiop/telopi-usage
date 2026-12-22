@@ -78,7 +78,7 @@ it('has no grade for alerts on logs until one of them is recorded', async () => 
     rules,
     queries: [
       ['group(', [covered]],
-      ['alertname=~"ManyErrors"', [{ metric: {}, value: [now, '1'] }]],
+      ['alertname=~"ManyErrors"', [{ metric: {}, value: [now, String(now - 20 * DAY)] }]],
     ],
   });
   expect((await loadAlertReport({ metrics: 'metrics', logs: 'logs' }, now * 1000)).rows[0].grade).toBe('quiet');
@@ -94,7 +94,10 @@ it("judges Grafana's own rules by their query, when it is for this data source",
         rule('Elsewhere', 'gone', { uid: 'b', queriedDatasourceUIDs: ['other'] })
       ),
     },
-    queries: [['group(', [covered]]],
+    queries: [
+      ['group(', [covered]],
+      ['timestamp(GRAFANA_ALERTS)', [{ metric: {}, value: [now, String(now - 20 * DAY)] }]],
+    ],
   });
   const { rows } = await loadAlertReport({ metrics: 'metrics' }, now * 1000);
   expect(rows.map((r) => [r.name, r.grade])).toEqual([

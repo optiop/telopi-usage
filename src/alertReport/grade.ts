@@ -147,14 +147,15 @@ function weigh(firings: Firing[], now: number): Evidence {
   let cameBack = 0;
   let short = 0;
   let longestSeconds = 0;
-  let previousStart = -Infinity;
+  let occasionStart = -Infinity;
 
   for (const f of sorted) {
-    if (f.start - previousStart > RULES.occasionGap) {
+    // From the occasion's first start, or an alert that never stops starting would be one occasion.
+    if (f.start - occasionStart > RULES.occasionGap) {
+      occasionStart = f.start;
       occasions++;
       days.add(Math.floor(f.start / DAY));
     }
-    previousStart = f.start;
 
     const before = lastEnd.get(f.thing);
     if (before !== undefined && f.start - before < RULES.cameBackWithin) {

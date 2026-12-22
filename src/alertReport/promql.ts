@@ -31,7 +31,10 @@ export function canFire(expr: string, arriving: Arriving): boolean | undefined {
   root.cursor().iterate((n) => {
     broken = broken || n.type.isError;
   });
-  const first = root.firstChild;
+  let first = root.firstChild;
+  while (first?.name === 'LineComment') {
+    first = first.nextSibling;
+  }
   return broken || !first ? undefined : satisfied(first, expr, arriving);
 }
 

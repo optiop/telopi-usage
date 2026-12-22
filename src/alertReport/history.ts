@@ -30,18 +30,20 @@ export interface HistoryAnswers {
 
 export function historyQueries(metric: HistoryMetric, days: number): Record<keyof HistoryAnswers, string> {
   // Grafana also records "no data" and "error" as firing; those are not the alert's own condition.
-  const firing =
+  // "alerting" and "recovering" are one firing, so the label that tells them apart goes.
+  const firing = (offset = '') =>
     metric === 'ALERTS'
-      ? 'ALERTS{alertstate="firing"}'
-      : 'GRAFANA_ALERTS{alertstate="firing",grafana_alertstate=~"alerting|recovering"}';
+      ? `ALERTS{alertstate="firing"}${offset}`
+      : `max without (grafana_alertstate) (GRAFANA_ALERTS{alertstate="firing",grafana_alertstate=~"alerting|recovering"}${offset})`;
+  const earlier = firing(` offset ${STEP}s`);
   const range = `[${days}d:${STEP}s]`;
   // ALERTS_FOR_STATE's value tells a firing that went on through a hole in the history from a new one.
   const since = (on: string) => (metric === 'ALERTS' ? `ALERTS_FOR_STATE and ignoring (alertstate) (${on})` : on);
   return {
-    started: `(${since(`${firing} unless ${firing} offset ${STEP}s`)})${range}`,
-    ended: `(${firing} offset ${STEP}s unless ${firing})${range}`,
-    onBefore: since(firing),
-    onNow: since(firing),
+    started: `(${since(`${firing()} unless ${earlier}`)})${range}`,
+    ended: `(${earlier} unless ${firing()})${range}`,
+    onBefore: since(firing()),
+    onNow: since(firing()),
   };
 }
 
@@ -106,8 +108,7 @@ export function toFirings(answers: HistoryAnswers, window: Window): Firing[] {
       } else if (last && wentOn(last.end, e, window.holes)) {
         open = last;
       } else {
-        // On before the window: it began when its condition became true, as near as the history says.
-        const start = e.at === window.from && e.since !== undefined ? Math.min(e.since, e.at) : e.at;
+        const start = unseen(e, window) ? Math.min(e.since!, e.at) : e.at;
         open = { thing, labels, start, end: e.at };
         own.push(open);
       }
@@ -120,6 +121,17 @@ export function toFirings(answers: HistoryAnswers, window: Window): Firing[] {
     }
   }
   return firings;
+}
+
+/**
+ * Whether e began while nobody recorded: before the window, or in a hole. It
+ * then began when its condition became true, as near as the history says.
+ */
+function unseen(e: { at: number; since?: number }, window: Window): boolean {
+  return (
+    e.since !== undefined &&
+    (e.at === window.from || window.holes.some(([, to]) => e.since! < to && Math.abs(e.at - to) <= COVERAGE_STEP))
+  );
 }
 
 /** Whether what starts at e is the firing last seen at lastSeen, going on after a hole in the history. */

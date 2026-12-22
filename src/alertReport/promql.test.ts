@@ -21,6 +21,8 @@ describe('canFire', () => {
     ['cpu > 1 and gone > 1', false],
     ['max_over_time(cpu[1h]) unless on (instance) gone', true],
     ['gone unless cpu', false],
+    ['# why\n# and who\ncpu > 1 and gone > 1', false],
+    ['cpu > 1 # and gone\n', true],
     // Fires because something is missing.
     ['absent(gone)', true],
     ['absent_over_time(gone[5m])', true],
