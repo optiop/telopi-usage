@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The numbers count only what still receives data, as the bill and the Telopi
+  panel do. Before, they also counted what had stopped a while ago, so they
+  read higher than the bill (PLT-199,
+  [#11](https://github.com/optiop/telopi-usage/pull/11)).
+
 ## 0.1.1 (unreleased)
 
 - The app has its own logo, a frame with rising bars, in place of the one it

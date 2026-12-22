@@ -33,7 +33,13 @@ function base(datasourceUid: string): string {
   return `/api/datasources/proxy/uid/${encodeURIComponent(datasourceUid)}/api/v1/cardinality`;
 }
 
-/** The query string Mimir expects: repeated label_names[] and an optional selector. */
+/**
+ * The query string Mimir expects: repeated label_names[] and an optional selector.
+ * count_method=active counts only what still receives data, which is what the
+ * customer's usage is measured in and what the Telopi panel shows. Mimir's
+ * default, inmemory, also counts what stopped a while ago, so it reads higher
+ * than the bill (PLT-199).
+ */
 export function query(params: { labelNames?: string[]; selector?: string; limit: number }): string {
   const q = new URLSearchParams();
   for (const name of params.labelNames ?? []) {
@@ -43,6 +49,7 @@ export function query(params: { labelNames?: string[]; selector?: string; limit:
     q.set('selector', params.selector);
   }
   q.set('limit', String(params.limit));
+  q.set('count_method', 'active');
   return q.toString();
 }
 
