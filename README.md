@@ -6,7 +6,7 @@ so that Usage and Telopi AI can be versioned, released and enabled on their own 
 
 It is a frontend-only [Grafana Scenes](https://grafana.com/developers/scenes) app
 plugin, `optiop-telopiusage-app`, shown in Grafana's menu as **Telopi Usage**,
-with one page:
+with two pages, Alert report (below) and:
 
 - **Usage** (`/a/optiop-telopiusage-app/usage`, the default page; the old
   `/cardinality` path redirects there): which data costs the most, from Mimir's
