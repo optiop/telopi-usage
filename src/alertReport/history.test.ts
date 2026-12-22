@@ -55,6 +55,14 @@ it('goes on through a known hole when nothing says when it began', () => {
   expect(firings(events)).toHaveLength(2);
 });
 
+it('does not join two firings at the end of a hole that began long before them', () => {
+  const events = {
+    started: at([t, 1], [t + 4 * MINUTE, 1]),
+    ended: at([t + MINUTE, 1], [t + 6 * MINUTE, 1]),
+  };
+  expect(firings(events, [[from, t + 3 * MINUTE]])).toHaveLength(2);
+});
+
 it('does not join two firings only because a hole lies between them', () => {
   expect(
     firings({ started: at([t, t], [t + 2 * DAY, t + 2 * DAY]), ended: at([t + HOUR, 1], [t + 3 * DAY, 1]) }, [

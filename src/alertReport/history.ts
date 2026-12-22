@@ -140,7 +140,9 @@ function wentOn(lastSeen: number, e: { at: number; since?: number }, holes: Wind
     // The evaluator writes its samples up to a minute behind the clock it notes the start with.
     return e.since <= lastSeen + STEP;
   }
-  return holes.some(([from, to]) => from <= lastSeen + 5 * MINUTE && to >= e.at - 5 * MINUTE);
+  // Only a hole that fills the time between the two: it begins where one stops and ends where the other starts.
+  const near = (a: number, b: number) => Math.abs(a - b) <= COVERAGE_STEP;
+  return holes.some(([from, to]) => near(from, lastSeen) && near(to, e.at));
 }
 
 /** The step the history's holes are looked for with; the Prometheus API returns at most 11,000 points. */
