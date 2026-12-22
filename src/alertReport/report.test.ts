@@ -1,0 +1,131 @@
+import { Firing } from './grade';
+import { HistoryAnswers, toFirings } from './history';
+import { AlertRule, buildReport } from './report';
+import recorded from './testdata/thirty-days.json';
+
+/**
+ * Thirty days of a real cluster of ours, November and December 2026, with the
+ * names of machines, pods and websites replaced. The expected grades and
+ * numbers are the ones the study of PLT-335 found by other means: a script over
+ * every sample, and SQL. They must not change unless the rules in grade.ts do.
+ */
+describe('thirty real days', () => {
+  const rules = recorded.rules.map(
+    (r) => ({ ...r, source: 'metrics', recorded: true, active: [] }) as unknown as AlertRule
+  );
+  const rows = buildReport(
+    rules,
+    toFirings(recorded.history as unknown as HistoryAnswers, { from: recorded.from, to: recorded.to, holes: [] }),
+    { names: new Set(recorded.metricNames), jobs: new Set(['node-exporter', 'kube-state-metrics']) },
+    { now: recorded.to, historyDays: 23 }
+  );
+  const row = (name: string) => rows.find((r) => r.name === name)!;
+  const named = (grade: string) =>
+    rows
+      .filter((r) => r.grade === grade)
+      .map((r) => r.name)
+      .sort();
+
+  it.each([
+    ['ContainerOOMKilled', 'on-and-off', 42, 40, 8, 17, 36],
+    ['CPUThrottlingHigh', 'too-noisy', 20, 20, 5, 4, 3],
+    ['MemoryAlmostFull', 'too-noisy', 18, 18, 3, 2, 10],
+    ['MachineSilent', 'healthy', 15, 10, 1, 6, 14],
+    ['JobFailed', 'healthy', 10, 9, 4, 0, 10],
+    ['KafkaSilent', 'healthy', 1, 1, 1, 0, 1],
+    ['SiteDown', 'healthy', 1, 1, 1, 0, 0],
+  ])('%s is %s', (name, grade, fired, occasions, days, cameBack, short) => {
+    expect(row(name)).toMatchObject({ grade, evidence: { fired, occasions, days, cameBack, short, onNow: false } });
+  });
+
+  // The study counted one occasion: both were on when its window began. Their real starts are three days apart.
+  it('sees a certificate warning of days as what it is, from its real start', () => {
+    const { grade, evidence } = row('CertificateExpiresSoon');
+    expect(grade).toBe('healthy');
+    expect(evidence).toMatchObject({ fired: 2, occasions: 2 });
+    expect(evidence.longestSeconds / 86_400).toBeCloseTo(4.7, 1);
+  });
+
+  it('names the one program behind most memory kills', () => {
+    expect(row('ContainerOOMKilled').evidence.culprit).toMatchObject({ label: 'container', firings: 37 });
+  });
+
+  it('tells the three blind alerts from the quiet ones and the products not in use', () => {
+    expect(named('cannot-fire')).toEqual(['KafkaConsumerLagHigh', 'KafkaUnderReplicatedPartitions', 'PodNotReady']);
+    expect(named('quiet')).toHaveLength(12);
+    expect(named('not-in-use')).toHaveLength(25);
+    expect(rows).toHaveLength(48);
+  });
+
+  it('puts what needs a look first', () => {
+    expect(rows.slice(0, 6).map((r) => r.grade)).toEqual([
+      'cannot-fire',
+      'cannot-fire',
+      'cannot-fire',
+      'on-and-off',
+      'too-noisy',
+      'too-noisy',
+    ]);
+  });
+});
+
+describe('which rule a firing belongs to', () => {
+  const now = 1_800_000_000;
+  const rule = (over: Partial<AlertRule>): AlertRule => ({
+    name: 'DiskFull',
+    source: 'metrics',
+    folder: 'mine',
+    group: 'g',
+    promql: 'disk > 90',
+    labels: {},
+    keepFiringFor: 0,
+    recorded: true,
+    active: [],
+    ...over,
+  });
+  const firing = (labels: Record<string, string>): Firing => ({
+    thing: JSON.stringify(labels),
+    labels: { alertname: 'DiskFull', ...labels },
+    start: now - 5000,
+    end: now - 4000,
+  });
+  const report = (rules: AlertRule[], firings: Firing[], names = ['disk']) =>
+    buildReport(rules, firings, { names: new Set(names), jobs: new Set() }, { now, historyDays: 30 });
+  const fired = (rows: ReturnType<typeof report>, group: string) => rows.find((r) => r.group === group)!.evidence.fired;
+
+  it('goes by the fixed labels when two rules share a name', () => {
+    const rows = report(
+      [
+        rule({ group: 'warning', labels: { severity: 'warning', team: '{{ $labels.team }}' } }),
+        rule({ group: 'critical', labels: { severity: 'critical' } }),
+      ],
+      [firing({ severity: 'critical' }), firing({ severity: 'warning', team: 'shop' }), firing({ severity: 'warning' })]
+    );
+    expect([fired(rows, 'warning'), fired(rows, 'critical')]).toEqual([2, 1]);
+  });
+
+  it("goes by the id for Grafana's own rules, and leaves out rules that are gone", () => {
+    const rows = report(
+      [rule({ group: 'own' }), rule({ group: 'grafana', source: 'grafana', uid: 'u1' })],
+      [firing({ grafana_rule_uid: 'u1' }), firing({ grafana_rule_uid: 'deleted' }), firing({ alertname: 'Deleted' })]
+    );
+    expect([fired(rows, 'own'), fired(rows, 'grafana')]).toEqual([0, 1]);
+  });
+
+  it('takes off the time an alert is kept on after it ended', () => {
+    const [row] = report([rule({ keepFiringFor: 900 })], [firing({})]);
+    expect(row.evidence).toMatchObject({ longestSeconds: 100, short: 1 });
+  });
+
+  it('calls a rule of the customer without data blind, not unused', () => {
+    expect(report([rule({})], [], [])[0].grade).toBe('cannot-fire');
+    expect(report([rule({ folder: 'telopi' })], [], [])[0].grade).toBe('not-in-use');
+  });
+
+  it('judges a rule without recorded history only by what is on now', () => {
+    const logs = rule({ promql: undefined, recorded: false });
+    expect(report([logs], [firing({})])[0]).toMatchObject({ grade: 'no-history', evidence: { fired: 0 } });
+    const on = { thing: 'a', labels: {}, start: now - 90_000 };
+    expect(report([{ ...logs, active: [on] }], [])[0].grade).toBe('left-on');
+  });
+});

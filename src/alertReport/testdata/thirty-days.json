@@ -1,0 +1,1161 @@
+{
+  "from": 1795341900,
+  "to": 1797933900,
+  "rules": [
+    {
+      "name": "JvmDown",
+      "group": "jvm",
+      "folder": "telopi",
+      "promql": "min by (cluster, instance) (up{job=\"integrations/jvm\"}) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "JvmHeapNearlyFull",
+      "group": "jvm",
+      "folder": "telopi",
+      "promql": "100 * max by (cluster, instance) (min_over_time(jvm_memory_used_bytes{area=\"heap\"}[15m])) / max by (cluster, instance) (jvm_memory_max_bytes{area=\"heap\"} > 0) > 95",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "JvmGcTimeHigh",
+      "group": "jvm",
+      "folder": "telopi",
+      "promql": "100 * sum by (cluster, instance) (rate(jvm_gc_collection_seconds_sum{gc!~\".*(Concurrent|Cycles).*\"}[5m])) > 10",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "JvmThreadsDeadlocked",
+      "group": "jvm",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (jvm_threads_deadlocked) > 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "KafkaSilent",
+      "group": "kafka",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (max_over_time(kafka_brokers[1h])) unless on (cluster, instance) max by (cluster, instance) (kafka_brokers)",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "KafkaBrokerLost",
+      "group": "kafka",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (kafka_brokers) < max by (cluster, instance) (max_over_time(kafka_brokers[1h]))",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "KafkaUnderReplicatedPartitions",
+      "group": "kafka",
+      "folder": "telopi",
+      "promql": "sum by (cluster, instance, topic) (kafka_topic_partition_under_replicated_partition) > 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "KafkaConsumerLagHigh",
+      "group": "kafka",
+      "folder": "telopi",
+      "promql": "(sum by (cluster, instance, consumergroup, topic) (min_over_time(kafka_consumergroup_uncommitted_offsets_sum[30m]) or min_over_time(kafka_consumergroup_lag_sum[30m])) > 1000) and on (cluster, instance, consumergroup, topic) (sum by (cluster, instance, consumergroup, topic) (delta(kafka_consumergroup_uncommitted_offsets_sum[30m]) or delta(kafka_consumergroup_lag_sum[30m])) >= 0)",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "PodCrashLooping",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "max by (cluster, namespace, pod, container) (kube_pod_container_status_waiting_reason{reason=\"CrashLoopBackOff\"}) == 1",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "ImagePullBackOff",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "max by (cluster, namespace, pod, container) (kube_pod_container_status_waiting_reason{reason=~\"ImagePullBackOff|ErrImagePull\"}) == 1",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "PodNotReady",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "max by (cluster, namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Unknown\"}) * on (cluster, namespace, pod) group_left () max by (cluster, namespace, pod) (kube_pod_owner{owner_kind!=\"Job\"}) > 0",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "DeploymentReplicasMismatch",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "max by (cluster, namespace, deployment) (kube_deployment_spec_replicas) > max by (cluster, namespace, deployment) (kube_deployment_status_replicas_available)",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "StatefulSetReplicasMismatch",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "max by (cluster, namespace, statefulset) (kube_statefulset_replicas) > max by (cluster, namespace, statefulset) (kube_statefulset_status_replicas_ready)",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "DaemonSetNotAvailable",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "max by (cluster, namespace, daemonset) (kube_daemonset_status_desired_number_scheduled) > max by (cluster, namespace, daemonset) (kube_daemonset_status_number_available)",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "ContainerOOMKilled",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "max by (cluster, namespace, pod, container) (increase(kube_pod_container_status_restarts_total[10m])) >= 1 and on (cluster, namespace, pod, container) max by (cluster, namespace, pod, container) (max_over_time(kube_pod_container_status_last_terminated_reason{reason=\"OOMKilled\"}[10m])) == 1",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "JobFailed",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "max by (cluster, namespace, job_name) (kube_job_failed{condition=\"true\"}) == 1",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "NodeNotReady",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "max by (cluster, node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"}) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "PersistentVolumeAlmostFull",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "100 * max by (cluster, namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 90",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "CPUThrottlingHigh",
+      "group": "kubernetes",
+      "folder": "telopi",
+      "promql": "100 * max by (cluster, namespace, pod, container) (increase(container_cpu_cfs_throttled_periods_total{container!=\"\"}[5m])) / max by (cluster, namespace, pod, container) (increase(container_cpu_cfs_periods_total{container!=\"\"}[5m])) > 25",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "MachineSilent",
+      "group": "machines",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (max_over_time(node_uname_info[1h])) unless on (cluster, instance) max by (cluster, instance) (node_uname_info)",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "DiskAlmostFull",
+      "group": "machines",
+      "folder": "telopi",
+      "promql": "100 * (1 - max by (cluster, instance, mountpoint) (node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|9p|nfs.*|cifs|smb.*|fuse.*|virtiofs\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|9p|nfs.*|cifs|smb.*|fuse.*|virtiofs\"})) > 90",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "MemoryAlmostFull",
+      "group": "machines",
+      "folder": "telopi",
+      "promql": "100 * (1 - max by (cluster, instance) (node_memory_MemAvailable_bytes) / max by (cluster, instance) (node_memory_MemTotal_bytes)) > 90",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "CPUBusy",
+      "group": "machines",
+      "folder": "telopi",
+      "promql": "100 * (1 - avg by (cluster, instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))) > 90",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "MySQLDown",
+      "group": "mysql",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (mysql_up) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "MySQLConnectionsNearlyUsed",
+      "group": "mysql",
+      "folder": "telopi",
+      "promql": "100 * max by (cluster, instance) (mysql_global_status_threads_connected) / max by (cluster, instance) (mysql_global_variables_max_connections) > 80",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "MySQLReplicationStopped",
+      "group": "mysql",
+      "folder": "telopi",
+      "promql": "min by (cluster, instance) (mysql_slave_status_slave_io_running or mysql_slave_status_replica_io_running) == 0 or min by (cluster, instance) (mysql_slave_status_slave_sql_running or mysql_slave_status_replica_sql_running) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "MySQLReplicationLagging",
+      "group": "mysql",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (mysql_slave_status_seconds_behind_master or mysql_slave_status_seconds_behind_source) > 300",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "NginxDown",
+      "group": "nginx",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (nginx_up) == 0 or min by (cluster, instance) (up{job=\"integrations/nginx\"}) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "NginxDroppingConnections",
+      "group": "nginx",
+      "folder": "telopi",
+      "promql": "sum by (cluster, instance) (rate(nginx_connections_accepted[5m])) - sum by (cluster, instance) (rate(nginx_connections_handled[5m])) > 0",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "NodejsDown",
+      "group": "nodejs",
+      "folder": "telopi",
+      "promql": "min by (cluster, instance) (up{job=\"integrations/nodejs\"}) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "NodejsEventLoopLagHigh",
+      "group": "nodejs",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (nodejs_eventloop_lag_p99_seconds) > 0.5",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "NodejsRestarting",
+      "group": "nodejs",
+      "folder": "telopi",
+      "promql": "sum by (cluster, instance) (changes(process_start_time_seconds{job=\"integrations/nodejs\"}[15m])) > 2",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "PostgreSQLDown",
+      "group": "postgresql",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (pg_up) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "PostgreSQLConnectionsNearlyUsed",
+      "group": "postgresql",
+      "folder": "telopi",
+      "promql": "100 * sum by (cluster, instance) (pg_stat_activity_count) / (max by (cluster, instance) (pg_settings_max_connections) - max by (cluster, instance) (pg_settings_superuser_reserved_connections)) > 80",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "PostgreSQLDeadlocks",
+      "group": "postgresql",
+      "folder": "telopi",
+      "promql": "sum by (cluster, instance, datname) (rate(pg_stat_database_deadlocks[5m])) * 60 > 5",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "PostgreSQLReplicationLagging",
+      "group": "postgresql",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (pg_replication_lag_seconds) > 3600 and on (cluster, instance) max by (cluster, instance) (pg_replication_is_replica) == 1",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "RabbitMQDown",
+      "group": "rabbitmq",
+      "folder": "telopi",
+      "promql": "min by (cluster, instance) (up{job=\"integrations/rabbitmq\"}) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "RabbitMQPublishersBlocked",
+      "group": "rabbitmq",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (rabbitmq_alarms_memory_used_watermark) > 0 or max by (cluster, instance) (rabbitmq_alarms_free_disk_space_watermark) > 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "RabbitMQMemoryHigh",
+      "group": "rabbitmq",
+      "folder": "telopi",
+      "promql": "100 * max by (cluster, instance) (rabbitmq_process_resident_memory_bytes) / max by (cluster, instance) (rabbitmq_resident_memory_limit_bytes) > 90",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "RabbitMQFileDescriptorsHigh",
+      "group": "rabbitmq",
+      "folder": "telopi",
+      "promql": "100 * max by (cluster, instance) (rabbitmq_process_open_fds) / max by (cluster, instance) (rabbitmq_process_max_fds) > 90",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "RedisDown",
+      "group": "redis",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (redis_up) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "RedisMemoryNearlyFull",
+      "group": "redis",
+      "folder": "telopi",
+      "promql": "100 * max by (cluster, instance) (redis_memory_used_bytes) / max by (cluster, instance) (redis_memory_max_bytes > 0) > 90",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "RedisRejectingConnections",
+      "group": "redis",
+      "folder": "telopi",
+      "promql": "sum by (cluster, instance) (increase(redis_rejected_connections_total[5m])) > 0",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "RedisReplicaLinkDown",
+      "group": "redis",
+      "folder": "telopi",
+      "promql": "max by (cluster, instance) (redis_master_link_up) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "ServiceErrorRate",
+      "group": "traces",
+      "folder": "telopi",
+      "promql": "100 * sum by (service) (rate(traces_spanmetrics_calls_total{span_kind=~\"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER\",status_code=\"STATUS_CODE_ERROR\"}[5m])) / sum by (service) (rate(traces_spanmetrics_calls_total{span_kind=~\"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER\"}[5m])) > 5 and sum by (service) (rate(traces_spanmetrics_calls_total{span_kind=~\"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER\"}[5m])) > 0.05",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "ServiceSlow",
+      "group": "traces",
+      "folder": "telopi",
+      "promql": "histogram_quantile(0.95, sum by (service, le) (rate(traces_spanmetrics_latency_bucket{span_kind=~\"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER\"}[5m]))) > 2 and sum by (service) (rate(traces_spanmetrics_calls_total{span_kind=~\"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER\"}[5m])) > 0.05",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "SiteDown",
+      "group": "uptime",
+      "folder": "telopi",
+      "promql": "max by (company, instance) (probe_success) == 0",
+      "labels": { "severity": "critical" },
+      "keepFiringFor": 0
+    },
+    {
+      "name": "CertificateExpiresSoon",
+      "group": "uptime",
+      "folder": "telopi",
+      "promql": "min by (company, instance) (probe_ssl_earliest_cert_expiry - time()) < 14 * 86400",
+      "labels": { "severity": "warning" },
+      "keepFiringFor": 0
+    }
+  ],
+  "metricNames": [
+    "container_cpu_cfs_periods_total",
+    "container_cpu_cfs_throttled_periods_total",
+    "kafka_brokers",
+    "kube_daemonset_status_desired_number_scheduled",
+    "kube_daemonset_status_number_available",
+    "kube_deployment_spec_replicas",
+    "kube_deployment_status_replicas_available",
+    "kube_job_failed",
+    "kube_node_status_condition",
+    "kube_pod_container_status_last_terminated_reason",
+    "kube_pod_container_status_restarts_total",
+    "kube_pod_container_status_waiting_reason",
+    "kube_pod_status_phase",
+    "kube_statefulset_replicas",
+    "kube_statefulset_status_replicas_ready",
+    "kubelet_volume_stats_capacity_bytes",
+    "kubelet_volume_stats_used_bytes",
+    "node_cpu_seconds_total",
+    "node_filesystem_avail_bytes",
+    "node_filesystem_size_bytes",
+    "node_memory_MemAvailable_bytes",
+    "node_memory_MemTotal_bytes",
+    "node_uname_info",
+    "probe_ssl_earliest_cert_expiry",
+    "probe_success",
+    "traces_spanmetrics_calls_total",
+    "traces_spanmetrics_latency_bucket",
+    "up"
+  ],
+  "history": {
+    "started": [
+      {
+        "metric": {
+          "alertname": "CPUThrottlingHigh",
+          "cluster": "cluster-1",
+          "container": "container-1",
+          "namespace": "namespace-1",
+          "pod": "pod-1",
+          "severity": "warning"
+        },
+        "values": [
+          [1796652660, "1796651772.0"],
+          [1796688540, "1796687652.0"],
+          [1796717220, "1796716332.0"],
+          [1796746200, "1796745312.0"],
+          [1796778480, "1796777592.0"],
+          [1796807280, "1796806392.0"],
+          [1796809260, "1796806392.0"],
+          [1796811480, "1796810592.0"],
+          [1796840280, "1796839392.0"],
+          [1796869140, "1796868252.0"],
+          [1796897880, "1796896992.0"],
+          [1796901000, "1796896992.0"],
+          [1796902200, "1796901312.0"],
+          [1796903460, "1796901312.0"],
+          [1796907600, "1796906712.0"],
+          [1796910420, "1796906712.0"],
+          [1796912700, "1796911812.0"],
+          [1796915040, "1796911812.0"],
+          [1796922780, "1796921892.0"],
+          [1796924460, "1796923572.0"],
+          [1796926020, "1796925132.0"],
+          [1796928720, "1796927832.0"],
+          [1796960640, "1796959752.0"],
+          [1796984640, "1796983752.0"],
+          [1796993700, "1796992812.0"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "ContainerOOMKilled",
+          "cluster": "cluster-1",
+          "container": "container-1",
+          "namespace": "namespace-1",
+          "pod": "pod-1",
+          "severity": "warning"
+        },
+        "values": [
+          [1796658480, "1796658492.0"],
+          [1796687340, "1796687352.0"],
+          [1796716140, "1796716152.0"],
+          [1796744940, "1796744952.0"],
+          [1796748660, "1796748672.0"],
+          [1796777460, "1796777472.0"],
+          [1796806260, "1796806272.0"],
+          [1796809500, "1796809512.0"],
+          [1796810400, "1796810352.0"],
+          [1796839260, "1796839272.0"],
+          [1796868060, "1796868072.0"],
+          [1796896860, "1796896872.0"],
+          [1796901120, "1796901132.0"],
+          [1796903580, "1796903592.0"],
+          [1796904000, "1796903592.0"],
+          [1796905200, "1796905212.0"],
+          [1796905800, "1796905812.0"],
+          [1796906160, "1796905812.0"],
+          [1796906460, "1796905812.0"],
+          [1796910540, "1796910552.0"],
+          [1796911140, "1796911152.0"],
+          [1796911560, "1796911572.0"],
+          [1796912400, "1796912412.0"],
+          [1796913060, "1796913072.0"],
+          [1796913540, "1796913552.0"],
+          [1796915160, "1796915172.0"],
+          [1796915340, "1796915172.0"],
+          [1796915520, "1796915532.0"],
+          [1796915820, "1796915712.0"],
+          [1796916240, "1796915712.0"],
+          [1796918520, "1796918532.0"],
+          [1796918820, "1796918532.0"],
+          [1796919420, "1796919432.0"],
+          [1796919840, "1796919432.0"],
+          [1796924400, "1796924412.0"],
+          [1796927160, "1796927172.0"],
+          [1796927340, "1796927232.0"],
+          [1796930400, "1796930412.0"],
+          [1796959620, "1796959632.0"],
+          [1796988900, "1796988912.0"],
+          [1796990040, "1796990052.0"],
+          [1796991780, "1796991792.0"],
+          [1796992380, "1796992392.0"],
+          [1796992920, "1796992812.0"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "ContainerOOMKilled",
+          "cluster": "cluster-1",
+          "container": "container-2",
+          "namespace": "namespace-1",
+          "pod": "pod-2",
+          "severity": "warning"
+        },
+        "values": [[1797355980, "1797355992.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "ContainerOOMKilled",
+          "cluster": "cluster-1",
+          "container": "container-2",
+          "namespace": "namespace-1",
+          "pod": "pod-3",
+          "severity": "warning"
+        },
+        "values": [[1797355500, "1797355512.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "ContainerOOMKilled",
+          "cluster": "cluster-1",
+          "container": "container-3",
+          "namespace": "namespace-1",
+          "pod": "pod-4",
+          "severity": "warning"
+        },
+        "values": [
+          [1797087960, "1797087972.0"],
+          [1797091320, "1797091332.0"],
+          [1797257160, "1797257172.0"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-1",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796778660, "1796778372.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-2",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796810640, "1796810352.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-3",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796905500, "1796905212.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-4",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796906520, "1796906232.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-5",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796906520, "1796906232.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-6",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796906880, "1796906592.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-7",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796911020, "1796910552.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-8",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796911860, "1796911572.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-9",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1797367620, "1797367332.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-10",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1797542640, "1797542352.0"]]
+      },
+      { "metric": { "alertname": "KafkaSilent", "severity": "critical" }, "values": [[1796993340, "1796993078.0"]] },
+      {
+        "metric": {
+          "alertname": "MachineSilent",
+          "cluster": "cluster-1",
+          "instance": "instance-3",
+          "severity": "critical"
+        },
+        "values": [
+          [1796906520, "1796906163.0"],
+          [1796918820, "1796918403.0"],
+          [1796920260, "1796919843.0"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MachineSilent",
+          "cluster": "cluster-1",
+          "instance": "instance-4",
+          "severity": "critical"
+        },
+        "values": [
+          [1796920260, "1796919903.0"],
+          [1796921460, "1796921163.0"],
+          [1796921880, "1796921523.0"],
+          [1796922660, "1796921523.0"],
+          [1796923800, "1796923323.0"],
+          [1796923980, "1796923323.0"],
+          [1796926440, "1796924943.0"],
+          [1796926620, "1796924943.0"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MachineSilent",
+          "cluster": "cluster-1",
+          "instance": "instance-5",
+          "severity": "critical"
+        },
+        "values": [[1796920260, "1796919843.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "MachineSilent",
+          "cluster": "cluster-1",
+          "instance": "instance-6",
+          "severity": "critical"
+        },
+        "values": [
+          [1796911500, "1796911023.0"],
+          [1796917440, "1796917143.0"],
+          [1796918820, "1796918403.0"],
+          [1796919120, "1796918403.0"],
+          [1796920980, "1796920683.0"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MachineSilent",
+          "cluster": "cluster-1",
+          "instance": "instance-7",
+          "severity": "critical"
+        },
+        "values": [
+          [1796918820, "1796918403.0"],
+          [1796920260, "1796919843.0"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MemoryAlmostFull",
+          "cluster": "cluster-1",
+          "instance": "instance-3",
+          "severity": "warning"
+        },
+        "values": [
+          [1796808960, "1796808063.0"],
+          [1796908620, "1796907723.0"],
+          [1796910120, "1796909223.0"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MemoryAlmostFull",
+          "cluster": "cluster-1",
+          "instance": "instance-4",
+          "severity": "warning"
+        },
+        "values": [
+          [1796902560, "1796901663.0"],
+          [1796932740, "1796931843.0"],
+          [1796940540, "1796939643.0"],
+          [1796944620, "1796943723.0"],
+          [1796950560, "1796949663.0"],
+          [1796953140, "1796952243.0"],
+          [1796956440, "1796955543.0"],
+          [1796957760, "1796956863.0"],
+          [1796965800, "1796964903.0"],
+          [1796968560, "1796967663.0"],
+          [1796971200, "1796970303.0"],
+          [1796973360, "1796972463.0"],
+          [1796976960, "1796976063.0"],
+          [1796980560, "1796979663.0"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MemoryAlmostFull",
+          "cluster": "cluster-1",
+          "instance": "instance-5",
+          "severity": "warning"
+        },
+        "values": [[1796991060, "1796990163.0"]]
+      },
+      {
+        "metric": { "alertname": "SiteDown", "company": "company-3", "instance": "instance-8", "severity": "critical" },
+        "values": [[1797515340, "1797515176.0"]]
+      }
+    ],
+    "ended": [
+      {
+        "metric": {
+          "alertname": "CPUThrottlingHigh",
+          "cluster": "cluster-1",
+          "container": "container-1",
+          "namespace": "namespace-1",
+          "pod": "pod-1",
+          "severity": "warning"
+        },
+        "values": [
+          [1796665860, "1"],
+          [1796694720, "1"],
+          [1796723580, "1"],
+          [1796756040, "1"],
+          [1796784900, "1"],
+          [1796809080, "1"],
+          [1796809320, "1"],
+          [1796817900, "1"],
+          [1796846700, "1"],
+          [1796875500, "1"],
+          [1796900940, "1"],
+          [1796901240, "1"],
+          [1796903340, "1"],
+          [1796903640, "1"],
+          [1796910240, "1"],
+          [1796910480, "1"],
+          [1796914920, "1"],
+          [1796915160, "1"],
+          [1796923320, "1"],
+          [1796925060, "1"],
+          [1796926440, "1"],
+          [1796938260, "1"],
+          [1796967540, "1"],
+          [1796992740, "1"],
+          [1796994540, "1"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "CertificateExpiresSoon",
+          "company": "company-1",
+          "instance": "instance-1",
+          "severity": "warning"
+        },
+        "values": [[1795433760, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "CertificateExpiresSoon",
+          "company": "company-2",
+          "instance": "instance-2",
+          "severity": "warning"
+        },
+        "values": [[1795418940, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "ContainerOOMKilled",
+          "cluster": "cluster-1",
+          "container": "container-1",
+          "namespace": "namespace-1",
+          "pod": "pod-1",
+          "severity": "warning"
+        },
+        "values": [
+          [1796658960, "1"],
+          [1796687760, "1"],
+          [1796716680, "1"],
+          [1796745480, "1"],
+          [1796749140, "1"],
+          [1796777940, "1"],
+          [1796806800, "1"],
+          [1796809620, "1"],
+          [1796810940, "1"],
+          [1796839800, "1"],
+          [1796868600, "1"],
+          [1796897400, "1"],
+          [1796901720, "1"],
+          [1796903820, "1"],
+          [1796904240, "1"],
+          [1796905380, "1"],
+          [1796905920, "1"],
+          [1796906340, "1"],
+          [1796906940, "1"],
+          [1796910780, "1"],
+          [1796911200, "1"],
+          [1796912160, "1"],
+          [1796912880, "1"],
+          [1796913480, "1"],
+          [1796914080, "1"],
+          [1796915220, "1"],
+          [1796915460, "1"],
+          [1796915700, "1"],
+          [1796915940, "1"],
+          [1796916360, "1"],
+          [1796918580, "1"],
+          [1796918880, "1"],
+          [1796919480, "1"],
+          [1796919900, "1"],
+          [1796925000, "1"],
+          [1796927220, "1"],
+          [1796927640, "1"],
+          [1796931360, "1"],
+          [1796960520, "1"],
+          [1796989500, "1"],
+          [1796990520, "1"],
+          [1796992260, "1"],
+          [1796992740, "1"],
+          [1796993340, "1"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "ContainerOOMKilled",
+          "cluster": "cluster-1",
+          "container": "container-2",
+          "namespace": "namespace-1",
+          "pod": "pod-2",
+          "severity": "warning"
+        },
+        "values": [[1797356520, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "ContainerOOMKilled",
+          "cluster": "cluster-1",
+          "container": "container-2",
+          "namespace": "namespace-1",
+          "pod": "pod-3",
+          "severity": "warning"
+        },
+        "values": [[1797356340, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "ContainerOOMKilled",
+          "cluster": "cluster-1",
+          "container": "container-3",
+          "namespace": "namespace-1",
+          "pod": "pod-4",
+          "severity": "warning"
+        },
+        "values": [
+          [1797088500, "1"],
+          [1797091980, "1"],
+          [1797257700, "1"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-1",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796778900, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-2",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796810940, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-3",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796905560, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-4",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796906640, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-5",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796906760, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-6",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796907180, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-7",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796911200, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-8",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1796912160, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-9",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1797367920, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "JobFailed",
+          "cluster": "cluster-1",
+          "job_name": "job_name-10",
+          "namespace": "namespace-2",
+          "severity": "warning"
+        },
+        "values": [[1797542940, "1"]]
+      },
+      { "metric": { "alertname": "KafkaSilent", "severity": "critical" }, "values": [[1796993700, "1"]] },
+      {
+        "metric": {
+          "alertname": "MachineSilent",
+          "cluster": "cluster-1",
+          "instance": "instance-3",
+          "severity": "critical"
+        },
+        "values": [
+          [1796906640, "1"],
+          [1796918940, "1"],
+          [1796920500, "1"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MachineSilent",
+          "cluster": "cluster-1",
+          "instance": "instance-4",
+          "severity": "critical"
+        },
+        "values": [
+          [1796920500, "1"],
+          [1796921520, "1"],
+          [1796921940, "1"],
+          [1796922780, "1"],
+          [1796923860, "1"],
+          [1796924100, "1"],
+          [1796926500, "1"],
+          [1796926740, "1"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MachineSilent",
+          "cluster": "cluster-1",
+          "instance": "instance-5",
+          "severity": "critical"
+        },
+        "values": [[1796920500, "1"]]
+      },
+      {
+        "metric": {
+          "alertname": "MachineSilent",
+          "cluster": "cluster-1",
+          "instance": "instance-6",
+          "severity": "critical"
+        },
+        "values": [
+          [1796911560, "1"],
+          [1796917620, "1"],
+          [1796918940, "1"],
+          [1796919240, "1"],
+          [1796921100, "1"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MachineSilent",
+          "cluster": "cluster-1",
+          "instance": "instance-7",
+          "severity": "critical"
+        },
+        "values": [
+          [1796918940, "1"],
+          [1796920500, "1"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MemoryAlmostFull",
+          "cluster": "cluster-1",
+          "instance": "instance-3",
+          "severity": "warning"
+        },
+        "values": [
+          [1796809020, "1"],
+          [1796909160, "1"],
+          [1796910240, "1"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MemoryAlmostFull",
+          "cluster": "cluster-1",
+          "instance": "instance-4",
+          "severity": "warning"
+        },
+        "values": [
+          [1796903340, "1"],
+          [1796933280, "1"],
+          [1796940600, "1"],
+          [1796946060, "1"],
+          [1796951340, "1"],
+          [1796953980, "1"],
+          [1796956800, "1"],
+          [1796960400, "1"],
+          [1796966340, "1"],
+          [1796969340, "1"],
+          [1796971440, "1"],
+          [1796973540, "1"],
+          [1796977680, "1"],
+          [1796980800, "1"]
+        ]
+      },
+      {
+        "metric": {
+          "alertname": "MemoryAlmostFull",
+          "cluster": "cluster-1",
+          "instance": "instance-5",
+          "severity": "warning"
+        },
+        "values": [[1796991840, "1"]]
+      },
+      {
+        "metric": { "alertname": "SiteDown", "company": "company-3", "instance": "instance-8", "severity": "critical" },
+        "values": [[1797516000, "1"]]
+      }
+    ],
+    "onBefore": [
+      {
+        "metric": {
+          "alertname": "CertificateExpiresSoon",
+          "company": "company-1",
+          "instance": "instance-1",
+          "severity": "warning"
+        },
+        "values": [[1795341900, "1795219276.0"]]
+      },
+      {
+        "metric": {
+          "alertname": "CertificateExpiresSoon",
+          "company": "company-2",
+          "instance": "instance-2",
+          "severity": "warning"
+        },
+        "values": [[1795341900, "1795013416.0"]]
+      }
+    ],
+    "onNow": []
+  }
+}
