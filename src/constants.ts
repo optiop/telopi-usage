@@ -4,6 +4,7 @@ export const PLUGIN_BASE_URL = `/a/${pluginJson.id}`;
 
 export enum ROUTES {
   Usage = 'usage',
+  AlertReport = 'alert-report',
 }
 
 /** Paths of earlier versions, sent on to the page that replaced them. */

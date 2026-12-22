@@ -102,14 +102,13 @@ it('uses when it was really last seen, for an evaluator that stopped without a w
   ]);
 });
 
-it('says which firings follow a restart of the evaluator', () => {
-  const after = (ended: Sample[], next: number) =>
+it('says how long nothing was seen, when nothing marked the end', () => {
+  const gap = (ended: Sample[], next: number) =>
     toFirings(answers({ started: at([t, t], [next, next]), ended }), { from, to, asked: from, holes: [] })[1]
-      .afterRestart;
-  expect(after(at([t + 9 * MINUTE, t + 3 * MINUTE]), t + 10 * MINUTE)).toBe(true);
-  expect(after([], t + 5 * MINUTE)).toBe(true);
-  expect(after(gone(t + 9 * MINUTE), t + 10 * MINUTE)).toBeFalsy();
-  expect(after(at([t + 9 * MINUTE, t + 3 * MINUTE]), t + HOUR)).toBeFalsy();
+      .unmarkedGap;
+  expect(gap(at([t + 9 * MINUTE, t + 3 * MINUTE]), t + 10 * MINUTE)).toBe(7 * MINUTE);
+  expect(gap([], t + 5 * MINUTE)).toBeDefined();
+  expect(gap(gone(t + 9 * MINUTE), t + 10 * MINUTE)).toBeUndefined();
 });
 
 it('sees a new firing while the old one seems to be on still', () => {
