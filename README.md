@@ -21,8 +21,7 @@ Old links to `/a/optiop-telopi-app/usage` and `/a/optiop-telopi-app/cardinality`
 are redirected here by the Telopi AI plugin, and Telopi AI's "Usage" answer cards
 link here.
 
-Everything the app shows is written in plain, everyday words for managers (the
-hard rule in `CLAUDE.md`, PLT-331).
+Everything the app shows is written in plain, everyday words for managers.
 
 The Telopi panel's address follows the Grafana's host (`src/telopiPanel.ts`):
 a host under `stage.telopi.com` links to stage, anything else to prod.
