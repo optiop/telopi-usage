@@ -6,7 +6,7 @@ import { DAY, Grade, RULES } from '../../alertReport/grade';
 import { AlertReport, loadAlertReport } from '../../alertReport/load';
 import { ReportRow } from '../../alertReport/report';
 import { findDataSource, otherAlertSources } from '../../dataSources';
-import { facts, FOLDED, NEED_A_LOOK, reason, ruleUrl, WORDS } from './words';
+import { facts, FOLDED, KEPT, keptAs, NEED_A_LOOK, reason, ruleUrl, WORDS } from './words';
 
 const HELP = 'https://github.com/optiop/telopi-usage#what-a-self-hosted-grafana-needs';
 
@@ -161,15 +161,13 @@ const howTo = (
 );
 
 /** What stands in the way of a whole report, said once and with a way out. */
-function Notes({ report, names, elsewhere }: { report: AlertReport; names: Names; elsewhere: string[] }) {
-  const blind = report.rows.filter((r) => r.grade === 'no-history');
-  const n = blind.length;
+function Notes({ unread, names, elsewhere }: { unread: string[]; names: Names; elsewhere: string[] }) {
   return (
     <>
-      {report.unread.length > 0 && (
+      {unread.length > 0 && (
         <Message icon="exclamation-triangle" title="Some alerts are missing here">
-          We could not read the alert rules in {report.unread.map((u) => names(u)).join(' and ')}. You may not be
-          allowed to see them, or it does not answer.
+          We could not read the alert rules in {unread.map(names).join(' and ')}. You may not be allowed to see them, or
+          it does not answer.
         </Message>
       )}
       {elsewhere.length > 0 && (
@@ -177,18 +175,34 @@ function Notes({ report, names, elsewhere }: { report: AlertReport; names: Names
           Alert rules kept in {elsewhere.join(' and ')} are not looked at.
         </Message>
       )}
-      {n > 0 && (
-        <Message
-          icon="question-circle"
-          title={n === 1 ? 'One alert has no history' : `${n} alerts have no history`}
-          action={howTo}
-        >
-          We found no record of the alerts in {[...new Set(blind.map((r) => r.source))].map(names).join(' and ')}{' '}
-          firing. Either they did not fire in 30 days, or your Grafana does not keep it. The person who runs your
-          Grafana can check that. Once it is kept, the report needs 14 days.
-        </Message>
-      )}
     </>
+  );
+}
+
+/** Why some alerts have no grade, and only the settings that would give these one. */
+function WhyNoGrade({ rows }: { rows: ReportRow[] }) {
+  const s = useStyles2(getStyles);
+  const kinds = new Set(rows.map(keptAs));
+  return (
+    <div className={s.why}>
+      <p>
+        Nothing keeps a record of when these alerts fire, so we cannot grade them. They still run and still reach you.
+      </p>
+      <p>To get a grade, ask the person who runs your Grafana to turn on a record:</p>
+      {(['logs', 'grafana', 'elsewhere'] as const)
+        .filter((kind) => kinds.has(kind))
+        .map((kind) => (
+          <div key={kind}>
+            <h4 className={cx(s.heading, s.name)}>{KEPT[kind].title}</h4>
+            <div className={s.muted}>{KEPT[kind].todo}</div>
+            <div className={s.setting}>{KEPT[kind].setting}</div>
+          </div>
+        ))}
+      <p className={s.small}>
+        A full grade needs 14 days of that record.
+        {!rows.some((r) => r.evidence.onNow) && ' If it is on already, these alerts have not fired since.'}
+      </p>
+    </div>
   );
 }
 
@@ -253,7 +267,7 @@ export function Report({
           <div className={s.summary}>
             <h2 className={cx(s.heading, s.big)}>{headline(needALook.length, rows.length)}</h2>
             <div className={s.reason}>
-              Worked out when you opened this page.
+              Worked out when you opened this page, today at {new Date(now).toISOString().slice(11, 16)} UTC.
               {historyDays < RULES.windowDays - 1 && ` ${historyKept(historyDays)}`}
             </div>
           </div>
@@ -266,13 +280,7 @@ export function Report({
           ))}
         </Box>
       )}
-      {(!nothingJudged || early.length > 0 || unread.length > 0 || elsewhere.length > 0) && (
-        <Notes
-          report={nothingJudged && early.length === 0 ? { ...report, rows: [] } : report}
-          names={names}
-          elsewhere={elsewhere}
-        />
-      )}
+      {(unread.length > 0 || elsewhere.length > 0) && <Notes unread={unread} names={names} elsewhere={elsewhere} />}
       {rows.length > needALook.length && (
         <Box>
           {FOLDED.filter((grade) => of(grade).length > 0).map((grade) => (
@@ -288,11 +296,14 @@ export function Report({
               }
             >
               {() => (
-                <div className={s.inner}>
-                  {of(grade).map((row) => (
-                    <AlertRow key={rowKey(row)} row={row} sourceName={names(row.source)} />
-                  ))}
-                </div>
+                <>
+                  {grade === 'no-history' && <WhyNoGrade rows={of(grade)} />}
+                  <div className={s.inner}>
+                    {of(grade).map((row) => (
+                      <AlertRow key={rowKey(row)} row={row} sourceName={names(row.source)} />
+                    ))}
+                  </div>
+                </>
               )}
             </Fold>
           ))}
@@ -439,10 +450,26 @@ const getStyles = (theme: GrafanaTheme2) => ({
     dd: { margin: 0, overflowWrap: 'anywhere' },
     [theme.breakpoints.down('md')]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
   }),
+  why: css({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: theme.spacing(2),
+    padding: theme.spacing(2, 2.5),
+    borderTop: `1px solid ${theme.colors.border.weak}`,
+    p: { margin: 0 },
+  }),
+  setting: css({
+    marginTop: theme.spacing(0.5),
+    fontFamily: theme.typography.fontFamilyMonospace,
+    fontSize: 13,
+    overflowWrap: 'anywhere',
+  }),
+  small: css({ color: theme.colors.text.secondary, fontSize: theme.typography.bodySmall.fontSize }),
   inner: css({
     paddingLeft: theme.spacing(3.5),
     borderTop: `1px solid ${theme.colors.border.weak}`,
     background: theme.colors.background.secondary,
+    dl: { background: theme.colors.background.primary },
   }),
   words: css({
     display: 'flex',

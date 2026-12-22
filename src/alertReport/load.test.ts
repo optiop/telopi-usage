@@ -132,3 +132,19 @@ it('asks for the history in slices that meet, and counts what lies on an edge on
     .map(([r]) => (now - Number(r.params.time)) / DAY);
   expect([...new Set(times)].sort((a, b) => a - b)).toEqual([0, 6, 12, 18, 24]);
 });
+
+it('knows rules whose alerts are recorded elsewhere, but not from one that has only just started', async () => {
+  const on = (minutes: number) => ({
+    alerts: [{ labels: down, state: 'firing', activeAt: new Date((now - minutes * 60) * 1000).toISOString() }],
+  });
+  const grade = async (minutes: number) => {
+    serve({
+      names: ['up'],
+      rules: { metrics: group(rule('Down', 'up == 0', on(minutes))), grafana: group() },
+      queries: [['group(', [covered]]],
+    });
+    return (await loadAlertReport({ metrics: 'metrics' }, now * 1000)).rows[0].grade;
+  };
+  expect(await grade(60)).toBe('no-history');
+  expect(await grade(2)).not.toBe('no-history');
+});

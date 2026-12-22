@@ -27,11 +27,35 @@ export const WORDS: Record<Grade, { name: string; means: string; group?: string 
     group: 'Less than 14 days of history.',
   },
   'no-history': {
-    name: 'No history',
-    means: 'We found no record of it firing, and cannot tell whether one is kept.',
-    group: 'We found no record of them firing.',
+    name: 'No grade',
+    means: 'Nothing records when it fires.',
+    group: 'Nothing records when they fire.',
   },
 };
+
+/** Where alerts without a grade come from, and what gives them one. The settings are for whoever runs the Grafana. */
+export const KEPT = {
+  logs: {
+    line: 'Looks at logs.',
+    title: 'For alerts on logs',
+    todo: 'In Loki, let the alert rules write to your Prometheus or Mimir.',
+    setting: 'ruler.remote_write',
+  },
+  grafana: {
+    line: 'Made in Grafana.',
+    title: 'For alerts made in Grafana',
+    todo: 'In Grafana’s settings, keep the alert history in your Prometheus or Mimir.',
+    setting: '[unified_alerting.state_history]',
+  },
+  elsewhere: {
+    line: 'Checked by another program.',
+    title: 'For alerts checked by another program',
+    todo: 'Let that program write its alerts to your Prometheus or Mimir.',
+    setting: 'remote_write',
+  },
+};
+
+export const keptAs = (row: ReportRow): keyof typeof KEPT => (row.uid ? 'grafana' : row.onLogs ? 'logs' : 'elsewhere');
 
 /** The order of the folded groups, and of the words. */
 export const FOLDED: readonly Grade[] = ['healthy', 'quiet', 'not-in-use', 'too-early', 'no-history'];
@@ -91,7 +115,7 @@ export function reason(row: ReportRow): string {
     case 'too-early':
       return fired === 0 ? 'It did not fire so far.' : plainly;
     case 'no-history':
-      return onNow ? 'It is on now. We cannot see when it fired before.' : 'We cannot see when it fired.';
+      return `${KEPT[keptAs(row)].line}${onNow ? ' It is on now.' : ''}`;
   }
 }
 

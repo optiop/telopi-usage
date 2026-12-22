@@ -25,6 +25,7 @@ function row(name: string, grade: Grade, over: Partial<ReportRow> = {}): ReportR
     group: 'g',
     alwaysOn: false,
     data: 'arrives',
+    onLogs: false,
     historyDays: 30,
     evidence: { fired: 20, occasions: 20, days: 5, cameBack: 0, short: 0, longestSeconds: 600, onNow: false },
     ...over,
@@ -89,13 +90,32 @@ it('says what is missing when no alert is recorded', async () => {
   await show([row('A', 'no-history', { source: 'grafana', uid: 'u' })]);
   expect(screen.getByText('There is no alert history here')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /How to turn it on/ })).toBeInTheDocument();
-  expect(screen.queryByText('One alert has no history')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /No grade, 1/ }));
+  expect(screen.getByText('[unified_alerting.state_history]')).toBeInTheDocument();
 });
 
-it('says which alerts have no history beside the ones that have', async () => {
-  await show([row('A', 'healthy'), row('B', 'no-history', { source: 'l' }), row('C', 'no-history', { source: 'l' })]);
-  expect(screen.getByText('2 alerts have no history')).toBeInTheDocument();
-  expect(screen.getByText(/no record of the alerts in Logs firing/)).toBeInTheDocument();
+it('lists alerts without a grade in a group of their own, with only the settings that fit them', async () => {
+  await show([
+    row('A', 'healthy'),
+    row('B', 'no-history', { source: 'l', onLogs: true }),
+    row('C', 'no-history', { source: 'l', onLogs: true }),
+  ]);
+  expect(screen.getByText('None of your 3 alerts needs a look')).toBeInTheDocument();
+  const group = screen.getByRole('button', { name: /No grade, 2.*Nothing records when they fire/ });
+  expect(screen.queryByText('Looks at logs.')).not.toBeInTheDocument();
+  fireEvent.click(group);
+  expect(screen.getAllByText('Looks at logs.')).toHaveLength(2);
+  expect(screen.getByText('ruler.remote_write')).toBeInTheDocument();
+  expect(screen.queryByText('[unified_alerting.state_history]')).not.toBeInTheDocument();
+  expect(screen.getByText(/have not fired since/)).toBeInTheDocument();
+});
+
+it('does not say that alerts have not fired when one is on', async () => {
+  const on = row('B', 'no-history', { onLogs: true });
+  await show([row('A', 'healthy'), { ...on, evidence: { ...on.evidence, onNow: true } }]);
+  fireEvent.click(screen.getByRole('button', { name: /No grade, 1/ }));
+  expect(screen.getByText('Looks at logs. It is on now.')).toBeInTheDocument();
+  expect(screen.queryByText(/have not fired since/)).not.toBeInTheDocument();
 });
 
 it('says when some rules could not be read, and does not claim there are none', async () => {

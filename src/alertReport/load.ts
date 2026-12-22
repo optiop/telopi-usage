@@ -87,8 +87,9 @@ export async function loadAlertReport(sources: Sources, now = Date.now()): Promi
     names.has('GRAFANA_ALERTS') ? firstRecorded(metrics, 'GRAFANA_ALERTS', to) : undefined,
   ]);
 
-  // An alert is on, yet none was ever recorded here: the rules run somewhere that keeps its history elsewhere.
-  const kept = names.has('ALERTS') || !(ofMetrics ?? []).some((r) => r.active.length > 0);
+  // An alert has been on for a while, yet none was ever recorded here: the rules run somewhere that keeps its history
+  // elsewhere. A while, as the record of one that has only just started is not there yet.
+  const kept = names.has('ALERTS') || !(ofMetrics ?? []).some((r) => r.active.some((f) => f.start < to - RECORD_DELAY));
 
   const rules: AlertRule[] = [
     ...(ofMetrics ?? []).map((r) => ({ ...r, recordedSince: kept ? from : undefined })),
@@ -101,6 +102,9 @@ export async function loadAlertReport(sources: Sources, now = Date.now()): Promi
     unread: [...(ofMetrics ? [] : [metrics]), ...(ofLogs ? [] : [logs!]), ...(ofGrafana ? [] : ['grafana'])],
   };
 }
+
+/** Until a new alert's record can surely be read. */
+const RECORD_DELAY = 5 * STEP;
 
 /** undefined when it failed: the other rules are still worth showing. A place without rules answers with none. */
 async function settle<T>(p: Promise<T>): Promise<T | undefined> {

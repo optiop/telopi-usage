@@ -11,6 +11,7 @@ function row(over: Partial<ReportRow> = {}, evidence: Partial<ReportRow['evidenc
     group: 'g',
     alwaysOn: false,
     data: 'arrives',
+    onLogs: false,
     historyDays: 30,
     every: 60,
     evidence: {
@@ -57,7 +58,9 @@ it.each<[string, ReportRow]>([
   ['It is on all the time, and it is meant to be.', row({ alwaysOn: true }, { fired: 1, onNow: true })],
   ['It did not fire.', row({ grade: 'quiet' })],
   ['It did not fire. We cannot check whether its data arrives.', row({ grade: 'quiet', data: 'unknown' })],
-  ['We cannot see when it fired.', row({ grade: 'no-history' })],
+  ['Looks at logs.', row({ grade: 'no-history', onLogs: true })],
+  ['Made in Grafana. It is on now.', row({ grade: 'no-history', uid: 'u' }, { onNow: true })],
+  ['Checked by another program.', row({ grade: 'no-history' })],
 ])('says: %s', (words, r) => {
   expect(reason(r)).toBe(words);
 });

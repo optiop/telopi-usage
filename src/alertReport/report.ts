@@ -35,6 +35,8 @@ export interface ReportRow extends GradedAlert {
   every?: number;
   alwaysOn: boolean;
   data: DataState;
+  /** Kept in Loki, so it looks at logs. */
+  onLogs: boolean;
   /** Days for which its firings are recorded. */
   historyDays: number;
   /** What tells it from other rules with its name, when there are any. */
@@ -97,6 +99,7 @@ export function buildReport(
       every: r.every,
       alwaysOn: input.alwaysOn!,
       data: input.data,
+      onLogs: r.promql === undefined && r.uid === undefined,
       historyDays,
       apart: whatTellsApart(r, sameName.get(r.name)!),
     };
