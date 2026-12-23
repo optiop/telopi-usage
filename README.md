@@ -27,8 +27,7 @@ each time the page opens; nothing is stored.
 only this Grafana and its data sources, never Telopi's API, so it also works in
 a Grafana that Telopi does not run.
 
-- `grade.ts`: the grades and their limits. The only place for them, and without
-  imports, so that Telopi's portal can use the file with its own alert history.
+- `grade.ts`: the grades and their limits. The only place for them.
 - `promql.ts`: whether an alert can fire at all with the data that arrives.
 - `history.ts`: the queries for the alert history, and what they mean.
 - `report.ts`: puts rules, history and data together. `load.ts` reads them, the

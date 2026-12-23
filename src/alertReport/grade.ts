@@ -2,9 +2,8 @@
  * The alert report card's rules (PLT-335): which grade an alert gets, from how
  * it fired in the last 30 days. The one place these rules live.
  *
- * Imports nothing on purpose: Telopi's portal, which keeps its own history of
- * alerts, can use this file as it is, or be checked against its tests. Times
- * are Unix seconds.
+ * Imports nothing on purpose, so the rules can be read and tested on their own.
+ * Times are Unix seconds.
  */
 
 export const MINUTE = 60;
