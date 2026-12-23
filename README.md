@@ -6,7 +6,7 @@ so that Usage and Telopi AI can be versioned, released and enabled on their own 
 
 It is a frontend-only [Grafana Scenes](https://grafana.com/developers/scenes) app
 plugin, `optiop-telopiusage-app`, shown in Grafana's menu as **Telopi Usage**,
-with two pages, Alert report (below) and:
+with three pages, Alert report and Savings and risks (both below) and:
 
 - **Usage** (`/a/optiop-telopiusage-app/usage`, the default page; the old
   `/cardinality` path redirects there): which data there is most of, from Mimir's
@@ -55,14 +55,52 @@ the alerting pages:
 
 #### What a self-hosted Grafana needs
 
-| | |
-| --- | --- |
-| Grafana | 13.2 or newer, as for the whole app |
-| Data source | Prometheus or Mimir. The person needs to be allowed to query it and to see alert rules |
-| History | 30 days kept there for a full answer; with less than 14, only clear problems are named |
-| Alert rules in Prometheus or Mimir | Nothing more: they record their history as `ALERTS` themselves. If the rules run in another Prometheus or Thanos ruler, its `ALERTS` and `ALERTS_FOR_STATE` must reach this data source |
-| Rules Grafana runs itself | `[unified_alerting.state_history]` with `enabled = true`, `backend = prometheus` (or `multiple` with it) and `prometheus_target_datasource_uid` set to this data source. Without it they get no grade unless one has been on for a day |
-| Alert rules in Loki | `ruler.remote_write` to the same Prometheus or Mimir. Without it, as above |
+|                                    |                                                                                                                                                                                                                                        |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grafana                            | 13.2 or newer, as for the whole app                                                                                                                                                                                                    |
+| Data source                        | Prometheus or Mimir. The person needs to be allowed to query it and to see alert rules                                                                                                                                                 |
+| History                            | 30 days kept there for a full answer; with less than 14, only clear problems are named                                                                                                                                                 |
+| Alert rules in Prometheus or Mimir | Nothing more: they record their history as `ALERTS` themselves. If the rules run in another Prometheus or Thanos ruler, its `ALERTS` and `ALERTS_FOR_STATE` must reach this data source                                                |
+| Rules Grafana runs itself          | `[unified_alerting.state_history]` with `enabled = true`, `backend = prometheus` (or `multiple` with it) and `prometheus_target_datasource_uid` set to this data source. Without it they get no grade unless one has been on for a day |
+| Alert rules in Loki                | `ruler.remote_write` to the same Prometheus or Mimir. Without it, as above                                                                                                                                                             |
+
+### Savings and risks
+
+The page **Savings and risks** (`/a/optiop-telopiusage-app/savings-and-risks`,
+`src/pages/Savings`) shows which Kubernetes servers and volumes a customer could
+do without, which programs may run out of memory, and what is reserved but not
+used (PLT-334; design: page "PLT-334 Savings and risks" in Figma).
+
+It works nothing out about the cluster itself. A nightly job in Telopi's platform
+does (optiop/gaas, `resource-advice`, ADR-0100) and stores `telopi_advice_*` in
+the tenant's own Mimir. The page reads the last night of the past 9 days through
+the Grafana's Mimir data source, so a Grafana without that job shows no numbers.
+
+- `src/savings/advice.ts`: reads one night, and decides what may be said from it.
+- `src/savings/prices.ts`: the customer's prices, and the euros.
+- `src/savings/load.ts`: the queries and the settings.
+- `src/savings/testdata/example.ts`: made-up nights for each state of the page,
+  in the shape the job stores.
+
+What it never does:
+
+- **Count money from a number the job holds back** (`telopi_advice_*_held`: too
+  few days, a changed reservation, a kill, growing memory). It then says "Too
+  early to say". The rule that the busiest hour fits on the servers that stay
+  with 20% free, and that at least two stay, is checked again here.
+- **Advise less memory than a program used at its highest**, lower a limit, or
+  add one where there is none. A program at risk is never told to reserve less.
+- **Show a price for a server whose type is missing.** It says so instead. `k3s`
+  and `rke2`, which those write where a cloud writes the type, count as missing.
+
+Prices are typed in by the customer, in euros without VAT, per server type and
+region and per GB of a storage class. They are kept in this app's settings in
+that Grafana (`jsonData.prices`), so only its admins (a Telopi organization's
+owners and admins) can change them, and everyone who can open the app can see
+them. A provisioning file for this app would overwrite them at every start.
+
+Like the Alert report, the page can get a place of its own in the menu with
+`[navigation.app_standalone_pages]`.
 
 Old links to `/a/optiop-telopi-app/usage` and `/a/optiop-telopi-app/cardinality`
 are redirected here by the Telopi AI plugin, and Telopi AI's "Usage" answer cards

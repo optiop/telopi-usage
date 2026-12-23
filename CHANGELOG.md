@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- New page **Savings and risks**: which Kubernetes servers and volumes you could
+  do without, which programs may run out of memory, and what is reserved but not
+  used, from the last 28 days. Euros show only with the prices you type in, and
+  only when a whole server or volume can go (PLT-334,
+  [#18](https://github.com/optiop/telopi-usage/pull/18)).
+
 ## 0.2.0 (2026-12-24)
 
 - New page **Alert report**: which of your alerts cannot fire, stay on for days,

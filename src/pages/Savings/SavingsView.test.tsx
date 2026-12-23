@@ -1,0 +1,217 @@
+import React from 'react';
+import { fireEvent, render, screen, waitForElementToBeRemoved, within } from '@testing-library/react';
+import { Advice, readAdvice } from '../../savings/advice';
+import { Loaded, loadAdvice, loadPrices, savePrices } from '../../savings/load';
+import { Prices } from '../../savings/prices';
+import { NIGHT, night, NIGHTS } from '../../savings/testdata/example';
+import { SavingsView } from './SavingsView';
+
+jest.mock('../../savings/load', () => ({
+  ...jest.requireActual('../../savings/load'),
+  loadAdvice: jest.fn(),
+  loadPrices: jest.fn(),
+  savePrices: jest.fn(),
+}));
+jest.mock('../../dataSources', () => ({ findDataSource: () => ({ uid: 'm', name: 'Metrics' }) }));
+const mockUser = { orgRole: 'Admin', name: 'Tom Berger' };
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  config: {
+    get bootData() {
+      return { user: mockUser };
+    },
+  },
+}));
+
+const PRICED: Prices = { euros: { 'server/m5.xlarge/eu-central-1': 140, 'storage/gp3': 0.09 } };
+const advice = (name: string): Advice => readAdvice(night(NIGHTS[name]), NIGHT);
+
+async function show(loaded: Loaded | string | Error, prices: Prices | Error = { euros: {} }) {
+  if (loaded instanceof Error) {
+    jest.mocked(loadAdvice).mockRejectedValue(loaded);
+  } else {
+    const found: Loaded = typeof loaded === 'string' ? { state: 'advice', advice: advice(loaded) } : loaded;
+    jest.mocked(loadAdvice).mockResolvedValue(found);
+  }
+  jest
+    .mocked(loadPrices)
+    .mockImplementation(() => (prices instanceof Error ? Promise.reject(prices) : Promise.resolve(prices)));
+  render(<SavingsView />);
+  await waitForElementToBeRemoved(() => screen.queryByText('Loading your savings and risks'));
+}
+
+const card = (name: string) => within(screen.getByRole('region', { name }));
+
+beforeEach(() => {
+  mockUser.orgRole = 'Admin';
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  jest.spyOn(Date, 'now').mockReturnValue((NIGHT + 6 * 3600) * 1000);
+});
+afterEach(() => jest.restoreAllMocks());
+
+it('says €0 and what to fix first', async () => {
+  await show('nothing-to-save');
+  expect(card('You can save now').getByText('€0 a month')).toBeInTheDocument();
+  expect(
+    card('You can save now').getByText(/You need all 3 servers. Fix the programs below first./)
+  ).toBeInTheDocument();
+  expect(card('At risk').getByText('7 programs')).toBeInTheDocument();
+  const list = card('Fix these first: they could run out of memory');
+  expect(list.getAllByRole('listitem')).toHaveLength(5);
+  fireEvent.click(list.getByRole('button', { name: 'Show 2 more' }));
+  expect(list.getAllByRole('listitem')).toHaveLength(7);
+  expect(screen.queryByRole('region', { name: 'Your prices' })).not.toBeInTheDocument();
+});
+
+it('says where every number comes from, and for which days', async () => {
+  await show('a-server-can-go', PRICED);
+  for (const region of screen.getAllByRole('region').filter((r) => r.getAttribute('aria-label') !== 'Your prices')) {
+    if (region.getAttribute('aria-label')) {
+      expect(region).toHaveTextContent('Kubernetes metrics, 25 November to 23 December');
+    }
+  }
+  expect(card('You can save now').getByText(/, and your prices$/)).toBeInTheDocument();
+});
+
+it('counts euros only with the typed prices', async () => {
+  await show('a-server-can-go');
+  expect(card('You can save now').getByText('1 server, 2 volumes')).toBeInTheDocument();
+  expect(card('You can save now').queryByText(/€/)).not.toBeInTheDocument();
+  expect(screen.getAllByText('No price yet')).toHaveLength(2);
+
+  jest.mocked(savePrices).mockResolvedValue(PRICED);
+  fireEvent.change(screen.getByLabelText('m5.xlarge'), { target: { value: '140' } });
+  fireEvent.change(screen.getByLabelText('gp3 storage'), { target: { value: '0.09' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save prices' }));
+  expect(await screen.findByText('€153 a month')).toBeInTheDocument();
+  expect(savePrices).toHaveBeenCalledWith(PRICED.euros, 'Tom Berger');
+  expect(screen.getByText(/1 of your 4 servers can go: €140. 2 volumes nobody uses: €13./)).toBeInTheDocument();
+  expect(screen.getByText('Saved.')).toBeInTheDocument();
+});
+
+it('does not save a price that is no number', async () => {
+  jest.mocked(savePrices).mockClear();
+  await show('a-server-can-go');
+  fireEvent.change(screen.getByLabelText('m5.xlarge'), { target: { value: 'abc' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save prices' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Type a number, such as 140 or 35.99.');
+  expect(savePrices).not.toHaveBeenCalled();
+});
+
+it('keeps what was typed when saving fails', async () => {
+  await show('a-server-can-go');
+  jest.mocked(savePrices).mockRejectedValue(new Error('403'));
+  fireEvent.change(screen.getByLabelText('m5.xlarge'), { target: { value: '140' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save prices' }));
+  expect(await screen.findByText(/We could not save them/)).toBeInTheDocument();
+  expect(screen.getByLabelText('m5.xlarge')).toHaveValue('140');
+});
+
+it('lets only admins change the prices', async () => {
+  mockUser.orgRole = 'Editor';
+  await show('a-server-can-go', PRICED);
+  expect(screen.getByLabelText('m5.xlarge')).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Save prices' })).not.toBeInTheDocument();
+});
+
+it('does not ask those for prices who cannot type them in', async () => {
+  mockUser.orgRole = 'Viewer';
+  await show('a-server-can-go');
+  expect(card('You can save now').getByText('There is no price to show yet.')).toBeInTheDocument();
+  expect(screen.queryByText(/Type in what you pay/)).not.toBeInTheDocument();
+});
+
+it('shows a sum that is the sum of its parts', async () => {
+  await show('a-server-can-go', { euros: { 'server/m5.xlarge/eu-central-1': 140.6, 'storage/gp3': 0.09 } });
+  expect(screen.getByText(/can go: €140. 2 volumes nobody uses: €13./)).toBeInTheDocument();
+  expect(screen.getByText('€153 a month')).toBeInTheDocument();
+});
+
+it('says that it did not check every program when the job left some out', async () => {
+  const all = readAdvice(night(NIGHTS['nothing-to-fix'], { leftOut: 12 }), NIGHT);
+  await show({ state: 'advice', advice: all });
+  expect(screen.getByText('No program we checked is short of memory')).toBeInTheDocument();
+  expect(card('At risk').getByText(/12 more programs are not checked here/)).toBeInTheDocument();
+});
+
+it('does not claim that programs use what they reserve', async () => {
+  await show('two-clusters');
+  expect(card('Reserved, not used').getByText(/We found nothing that is safe to lower/)).toBeInTheDocument();
+});
+
+it('shows no euros when the prices could not be read', async () => {
+  await show('a-server-can-go', new Error('no'));
+  expect(screen.getByText('We could not read your prices')).toBeInTheDocument();
+  expect(screen.queryByText(/no price to show/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/€\d/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('m5.xlarge')).not.toBeInTheDocument();
+});
+
+it('shows no price for servers whose type is missing, and says so', async () => {
+  await show('type-not-known', { euros: { 'server//': 99 } });
+  expect(card('You can save now').getByText('1 server')).toBeInTheDocument();
+  expect(
+    card('You can save now').getByText(/1 server without a price, as we do not know its type/)
+  ).toBeInTheDocument();
+  expect(screen.getByText('We do not know the type of your servers')).toBeInTheDocument();
+  expect(screen.queryByText(/€\d/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /your prices/ })).not.toBeInTheDocument();
+});
+
+it('promises nothing from too little history, but warns', async () => {
+  await show('too-little-history', PRICED);
+  expect(card('You can save now').getByText('Too early to say')).toBeInTheDocument();
+  // One held program with three copies is one program.
+  expect(card('You can save now').getByText(/Of 3 programs we cannot say yet/)).toBeInTheDocument();
+  expect(card('At risk').getByText('1 program')).toBeInTheDocument();
+  expect(card('Reserved, not used').getByText('Too early to say')).toBeInTheDocument();
+  expect(screen.getByText(/Numbers from the last 9 days/)).toBeInTheDocument();
+  expect(screen.queryByText(/€\d|can go/)).not.toBeInTheDocument();
+});
+
+it('says why it is too early when only an unlisted young pod holds the servers back', async () => {
+  const servers = [{ type: 'a', have: 3, needed: 2, canGo: 1, held: ['programs'], heldPrograms: 1 }];
+  const found = readAdvice(night([{ programs: NIGHTS['nothing-to-fix'][0].programs, servers }]), NIGHT);
+  await show({ state: 'advice', advice: found });
+  expect(screen.getByText('Something on these servers has too few days of data.')).toBeInTheDocument();
+});
+
+it('says when nothing is short of memory, with one server', async () => {
+  await show('nothing-to-fix');
+  expect(screen.getByText('No program is short of memory')).toBeInTheDocument();
+  // Not that each reserves its highest use: a short peak above it is no risk.
+  expect(screen.getByText(/Each stayed within what it reserves today at least 95% of the time/)).toBeInTheDocument();
+  expect(card('You can save now').getByText(/You need your only server/)).toBeInTheDocument();
+});
+
+it('offers a choice only between several clusters', async () => {
+  await show('two-clusters');
+  expect(screen.getByLabelText('Environment')).toHaveValue('production');
+});
+
+it('names the only cluster without a choice', async () => {
+  await show('nothing-to-save');
+  expect(screen.queryByLabelText('Environment')).not.toBeInTheDocument();
+  expect(screen.getByText(/Environment production/)).toBeInTheDocument();
+});
+
+it('says when last night is missing', async () => {
+  jest.spyOn(Date, 'now').mockReturnValue((NIGHT + 40 * 3600) * 1000);
+  await show('nothing-to-save');
+  expect(screen.getByText('These numbers are from 23 December')).toBeInTheDocument();
+});
+
+it.each<[Loaded | Error, string]>([
+  [{ state: 'no-kubernetes' }, 'No Kubernetes cluster sends data yet'],
+  [{ state: 'not-yet' }, 'Your first numbers are not ready yet'],
+  [new Error('no'), 'We could not load this page'],
+])('has an answer without numbers, %#', async (loaded, title) => {
+  await show(loaded);
+  expect(screen.getByText(title)).toBeInTheDocument();
+});
+
+it('explains how it was worked out', async () => {
+  await show('nothing-to-save');
+  fireEvent.click(screen.getByRole('button', { name: 'How we worked this out' }));
+  expect(screen.getByText(/We never advise less memory than a program used at its highest/)).toBeInTheDocument();
+});

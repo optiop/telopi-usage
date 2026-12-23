@@ -9,6 +9,7 @@ jest.mock('@grafana/scenes', () => ({
   useSceneApp: () => ({ Component: () => <div>scenes</div> }),
 }));
 jest.mock('../../pages/AlertReport/alertReportPage', () => ({ alertReportPage: {}, alertReportAlone: {} }));
+jest.mock('../../pages/Savings/savingsPage', () => ({ savingsPage: {}, savingsAlone: {} }));
 jest.mock('../../pages/Usage/usagePage', () => ({ usagePage: {} }));
 
 function Where() {
@@ -36,8 +37,8 @@ describe('AppRoutes', () => {
     expect(at(from)).toBe(to);
   });
 
-  it('stays on a page that Grafana mounts at its own address', () => {
-    const page = '/a/optiop-telopiusage-app/alert-report';
+  it.each(['alert-report', 'savings-and-risks'])('stays on %s where Grafana mounts it at its own address', (name) => {
+    const page = `/a/optiop-telopiusage-app/${name}`;
     expect(at(page, page)).toBe(page);
     expect(screen.getByText('scenes')).toBeInTheDocument();
   });
