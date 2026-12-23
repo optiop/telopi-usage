@@ -6,7 +6,7 @@
   "autoEnabled": true,
   "info": {
     "keywords": ["app", "telopi", "usage", "costs", "alerts", "savings", "kubernetes"],
-    "description": "See which data costs you the most, which of your alerts need a look, and which Kubernetes servers you could do without",
+    "description": "See which data you send the most of, which of your alerts need a look, and which Kubernetes servers you could do without",
     "author": {
       "name": "Optiop"
     },

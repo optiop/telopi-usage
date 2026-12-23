@@ -9,7 +9,7 @@ plugin, `optiop-telopiusage-app`, shown in Grafana's menu as **Telopi Usage**,
 with three pages, Alert report and Savings and risks (both below) and:
 
 - **Usage** (`/a/optiop-telopiusage-app/usage`, the default page; the old
-  `/cardinality` path redirects there): which data costs the most, from Mimir's
+  `/cardinality` path redirects there): which data there is most of, from Mimir's
   cardinality API read through the Grafana's Mimir data source
   (`/api/datasources/proxy/uid/<uid>/api/v1/cardinality/...`). The data source
   sends the tenant's `X-Scope-OrgID`, so a Grafana sees only its own tenant.

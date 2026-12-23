@@ -35,10 +35,10 @@ function base(datasourceUid: string): string {
 
 /**
  * The query string Mimir expects: repeated label_names[] and an optional selector.
- * count_method=active counts only what still receives data, which is what the
- * customer's usage is measured in and what the Telopi panel shows. Mimir's
- * default, inmemory, also counts what stopped a while ago, so it reads higher
- * than the bill (PLT-199).
+ * count_method=active counts only what still receives data, as the
+ * plan and the Telopi panel do (they take the highest day, this page takes now). Mimir's
+ * default, inmemory, also counts what stopped a while ago, so it reads too
+ * high (PLT-199).
  */
 export function query(params: { labelNames?: string[]; selector?: string; limit: number }): string {
   const q = new URLSearchParams();

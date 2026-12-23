@@ -3,7 +3,6 @@ import { css } from '@emotion/css';
 import { GrafanaTheme2, locationUtil } from '@grafana/data';
 import {
   Alert,
-  Button,
   IconButton,
   LinkButton,
   LoadingPlaceholder,
@@ -66,8 +65,8 @@ function MetricLabels({ uid, metric, series }: { uid: string; metric: string; se
   return (
     <div className={s.detail}>
       <Text variant="bodySmall" color="secondary">
-        {fmt(series)} data streams. The tags with the most different values multiply them. Removing one of these tags is
-        usually the cheapest way to save.
+        {fmt(series)} data streams. The tags with the most different values multiply them. If you want to send less,
+        look at these tags first.
       </Text>
       <table className={s.table}>
         <thead>
@@ -86,6 +85,26 @@ function MetricLabels({ uid, metric, series }: { uid: string; metric: string; se
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** The way to the rest of the plan: this page reads only the metrics. */
+function PlanLink() {
+  return (
+    <Stack alignItems="center" wrap="wrap">
+      <Text color="secondary">Logs, traces and AI units are not on this page.</Text>
+      <LinkButton
+        size="sm"
+        variant="secondary"
+        icon="external-link-alt"
+        href={telopiPanelUrl('usage')}
+        target="_blank"
+        rel="noreferrer"
+        aria-label="See what you have used of your plan (opens in a new tab)"
+      >
+        See what you have used of your plan
+      </LinkButton>
+    </Stack>
   );
 }
 
@@ -134,7 +153,12 @@ export function UsageView() {
   };
 
   if (!ds) {
-    return <Alert title="Nothing to show yet">This Grafana has no place to read your numbers from yet.</Alert>;
+    return (
+      <div className={s.page}>
+        <Alert title="Nothing to show yet">This Grafana has no place to read your numbers from yet.</Alert>
+        <PlanLink />
+      </div>
+    );
   }
 
   const total = metrics?.series_count_total ?? 0;
@@ -145,7 +169,9 @@ export function UsageView() {
       <Stack justifyContent="space-between" alignItems="center" wrap="wrap">
         <Text color="secondary">
           How much data you send right now, for this Grafana only. A data stream is one thing being measured, such as
-          the memory of one server. You pay for every data stream, so the biggest items below are where you can save.
+          the memory of one server. Your plan calls them active series. It counts your highest day of the billing month,
+          up to yesterday, so its number can be higher or lower than the one here. If you want to send less, start with
+          the biggest items below.
         </Text>
         <Stack gap={1}>
           <RadioButtonGroup
@@ -160,6 +186,8 @@ export function UsageView() {
           <IconButton name="sync" tooltip="Refresh" onClick={load} />
         </Stack>
       </Stack>
+
+      <PlanLink />
 
       {error && (
         <Alert severity="error" title="Could not load your usage">
@@ -194,7 +222,7 @@ export function UsageView() {
 
           <section>
             <Text element="h2" variant="h4">
-              What costs you the most
+              What you send the most of
             </Text>
             <Text variant="bodySmall" color="secondary">
               A measurement is one thing being tracked, such as a server&apos;s memory. Tags are the details attached to
@@ -310,17 +338,6 @@ export function UsageView() {
               </table>
             </div>
           </section>
-
-          <Stack justifyContent="flex-end">
-            <Button
-              variant="secondary"
-              fill="text"
-              icon="external-link-alt"
-              onClick={() => window.open(telopiPanelUrl('usage'), '_blank')}
-            >
-              See your bill in the Telopi panel
-            </Button>
-          </Stack>
         </>
       )}
     </div>
