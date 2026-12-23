@@ -590,7 +590,7 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
           >
             {early > 0
               ? `That is ${count(judged, 'program')}. For ${early} more it is too early to say.`
-              : `Each one reserves what it needed from ${period(advice)}.`}
+              : `Each stayed within what it reserves today at least 95% of the time, and none ran out of memory with it or came close to its limit. Kubernetes metrics, ${period(advice)}.`}
           </Message>
         )
       )}

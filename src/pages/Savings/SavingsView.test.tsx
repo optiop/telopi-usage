@@ -179,6 +179,8 @@ it('says why it is too early when only an unlisted young pod holds the servers b
 it('says when nothing is short of memory, with one server', async () => {
   await show('nothing-to-fix');
   expect(screen.getByText('No program is short of memory')).toBeInTheDocument();
+  // Not that each reserves its highest use: a short peak above it is no risk.
+  expect(screen.getByText(/Each stayed within what it reserves today at least 95% of the time/)).toBeInTheDocument();
   expect(card('You can save now').getByText(/You need your only server/)).toBeInTheDocument();
 });
 
