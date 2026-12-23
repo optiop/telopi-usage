@@ -5,8 +5,8 @@
   "id": "optiop-telopiusage-app",
   "autoEnabled": true,
   "info": {
-    "keywords": ["app", "telopi", "usage", "costs", "alerts"],
-    "description": "See which data costs you the most, and which of your alerts need a look",
+    "keywords": ["app", "telopi", "usage", "costs", "alerts", "savings", "kubernetes"],
+    "description": "See which data costs you the most, which of your alerts need a look, and which Kubernetes servers you could do without",
     "author": {
       "name": "Optiop"
     },
@@ -30,6 +30,12 @@
       "type": "page",
       "name": "Alert report",
       "path": "/a/%PLUGIN_ID%/alert-report",
+      "addToNav": true
+    },
+    {
+      "type": "page",
+      "name": "Savings and risks",
+      "path": "/a/%PLUGIN_ID%/savings-and-risks",
       "addToNav": true
     }
   ],

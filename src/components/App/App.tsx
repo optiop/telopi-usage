@@ -6,10 +6,15 @@ import { PluginPropsContext } from '../../utils/utils.plugin';
 import { prefixRoute } from '../../utils/utils.routing';
 import { OLD_ROUTES, ROUTES } from '../../constants';
 import { alertReportAlone, alertReportPage } from '../../pages/AlertReport/alertReportPage';
+import { savingsAlone, savingsPage } from '../../pages/Savings/savingsPage';
 import { usagePage } from '../../pages/Usage/usagePage';
 
-const getSceneApp = () => makeSceneApp([usagePage, alertReportPage]);
-const getAlertReportApp = () => makeSceneApp([alertReportAlone]);
+const getSceneApp = () => makeSceneApp([usagePage, alertReportPage, savingsPage]);
+/** Pages that may get a place of their own in Grafana's menu. */
+const ALONE: Partial<Record<string, () => SceneApp>> = {
+  [prefixRoute(ROUTES.AlertReport)]: () => makeSceneApp([alertReportAlone]),
+  [prefixRoute(ROUTES.Savings)]: () => makeSceneApp([savingsAlone]),
+};
 
 function makeSceneApp(pages: SceneAppPage[]) {
   return new SceneApp({
@@ -33,8 +38,9 @@ export function AppRoutes() {
   const { '*': rest } = useParams();
   // Moved to another part of Grafana's menu (navigation.app_standalone_pages), a page gets a route of its own. Its
   // address is then used up before it gets here, which looks like the bare app path.
-  if (!rest && pathname.replace(/\/$/, '') === prefixRoute(ROUTES.AlertReport)) {
-    return <AppWithScenes app={getAlertReportApp} />;
+  const alone = rest ? undefined : ALONE[pathname.replace(/\/$/, '')];
+  if (alone) {
+    return <AppWithScenes key={pathname} app={alone} />;
   }
   return (
     <Routes>
