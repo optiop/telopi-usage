@@ -70,4 +70,4 @@ jobs:
         run: |
           gh release create "${TAG}" "${ARCHIVE}" "${ARCHIVE}.sha256" \
             --repo "${GITHUB_REPOSITORY}" --verify-tag \
-            --title "Real User Monitoring ${TAG}" --notes-file notes.md
+            --title "Telopi Usage ${TAG}" --notes-file notes.md

@@ -9,7 +9,7 @@ plugin, `optiop-telopiusage-app`, shown in Grafana's menu as **Telopi Usage**,
 with two pages, Alert report (below) and:
 
 - **Usage** (`/a/optiop-telopiusage-app/usage`, the default page; the old
-  `/cardinality` path redirects there): which data costs the most, from Mimir's
+  `/cardinality` path redirects there): which data there is most of, from Mimir's
   cardinality API read through the Grafana's Mimir data source
   (`/api/datasources/proxy/uid/<uid>/api/v1/cardinality/...`). The data source
   sends the tenant's `X-Scope-OrgID`, so a Grafana sees only its own tenant.
@@ -27,8 +27,7 @@ each time the page opens; nothing is stored.
 only this Grafana and its data sources, never Telopi's API, so it also works in
 a Grafana that Telopi does not run.
 
-- `grade.ts`: the grades and their limits. The only place for them, and without
-  imports, so that Telopi's portal can use the file with its own alert history.
+- `grade.ts`: the grades and their limits. The only place for them.
 - `promql.ts`: whether an alert can fire at all with the data that arrives.
 - `history.ts`: the queries for the alert history, and what they mean.
 - `report.ts`: puts rules, history and data together. `load.ts` reads them, the

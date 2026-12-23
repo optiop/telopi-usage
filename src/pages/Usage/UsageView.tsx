@@ -3,7 +3,6 @@ import { css } from '@emotion/css';
 import { GrafanaTheme2, locationUtil } from '@grafana/data';
 import {
   Alert,
-  Button,
   IconButton,
   LinkButton,
   LoadingPlaceholder,
@@ -66,8 +65,8 @@ function MetricLabels({ uid, metric, series }: { uid: string; metric: string; se
   return (
     <div className={s.detail}>
       <Text variant="bodySmall" color="secondary">
-        {fmt(series)} data streams. The tags with the most different values multiply them. Removing one of these tags is
-        usually the cheapest way to save.
+        {fmt(series)} data streams. The tags with the most different values multiply them. If you want to send less,
+        look at these tags first.
       </Text>
       <table className={s.table}>
         <thead>
@@ -86,6 +85,26 @@ function MetricLabels({ uid, metric, series }: { uid: string; metric: string; se
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** The way to the rest of the plan: this page reads only the metrics. */
+function PlanLink() {
+  return (
+    <Stack alignItems="center" wrap="wrap">
+      <Text color="secondary">Logs, traces and AI units are not on this page.</Text>
+      <LinkButton
+        size="sm"
+        variant="secondary"
+        icon="external-link-alt"
+        href={telopiPanelUrl('usage')}
+        target="_blank"
+        rel="noreferrer"
+        aria-label="See what you have used of your plan (opens in a new tab)"
+      >
+        See what you have used of your plan
+      </LinkButton>
+    </Stack>
   );
 }
 
@@ -134,7 +153,12 @@ export function UsageView() {
   };
 
   if (!ds) {
-    return <Alert title="Nothing to show yet">This Grafana has no place to read your numbers from yet.</Alert>;
+    return (
+      <div className={s.page}>
+        <Alert title="Nothing to show yet">This Grafana has no place to read your numbers from yet.</Alert>
+        <PlanLink />
+      </div>
+    );
   }
 
   const total = metrics?.series_count_total ?? 0;
@@ -145,7 +169,9 @@ export function UsageView() {
       <Stack justifyContent="space-between" alignItems="center" wrap="wrap">
         <Text color="secondary">
           How much data you send right now, for this Grafana only. A data stream is one thing being measured, such as
-          the memory of one server. You pay for every data stream, so the biggest items below are where you can save.
+          the memory of one server. Your plan calls them active series. It counts your highest day of the billing month,
+          up to yesterday, so its number can be higher or lower than the one here. If you want to send less, start with
+          the biggest items below.
         </Text>
         <Stack gap={1}>
           <RadioButtonGroup
@@ -160,6 +186,8 @@ export function UsageView() {
           <IconButton name="sync" tooltip="Refresh" onClick={load} />
         </Stack>
       </Stack>
+
+      <PlanLink />
 
       {error && (
         <Alert severity="error" title="Could not load your usage">
@@ -194,80 +222,82 @@ export function UsageView() {
 
           <section>
             <Text element="h2" variant="h4">
-              What costs you the most
+              What you send the most of
             </Text>
             <Text variant="bodySmall" color="secondary">
               A measurement is one thing being tracked, such as a server&apos;s memory. Tags are the details attached to
               it, such as the server name.
             </Text>
-            <table className={s.table}>
-              <thead>
-                <tr>
-                  <th className={s.rank}>#</th>
-                  <th>Measurement</th>
-                  <th className={s.num}>Data streams</th>
-                  <th className={s.shareCol}>Share</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {(names?.cardinality ?? []).map((m, i) => {
-                  const isOpen = open === m.label_value;
-                  return (
-                    <React.Fragment key={m.label_value}>
-                      <tr className={s.row}>
-                        <td className={s.rank}>{i + 1}</td>
-                        <td className={s.mono}>
-                          <IconButton
-                            name={isOpen ? 'angle-down' : 'angle-right'}
-                            aria-label={isOpen ? 'Hide its tags' : 'Show its tags'}
-                            onClick={() => setOpen(isOpen ? undefined : m.label_value)}
-                          />
-                          {m.label_value}
-                        </td>
-                        <td className={s.num}>{fmt(m.series_count)}</td>
-                        <td className={s.shareCol}>
-                          <Stack alignItems="center" gap={1}>
-                            <Bar value={share(m.series_count, total)} />
-                            <span className={s.muted}>{pct(share(m.series_count, total))}</span>
-                          </Stack>
-                        </td>
-                        <td className={s.actions}>
-                          <LinkButton
-                            size="sm"
-                            variant="secondary"
-                            fill="text"
-                            icon="compass"
-                            href={locationUtil.assureBaseUrl(exploreUrl(ds.uid, m.label_value))}
-                          >
-                            View
-                          </LinkButton>
-                          <LinkButton
-                            size="sm"
-                            variant="secondary"
-                            fill="text"
-                            icon="trash-alt"
-                            href={telopiPanelUrl('data-policy')}
-                            target="_blank"
-                            tooltip="Owners and admins can stop sending this in the Telopi panel, under Data rules"
-                          >
-                            Stop sending…
-                          </LinkButton>
-                        </td>
-                      </tr>
-                      {isOpen && (
-                        <tr>
-                          <td />
-                          <td colSpan={4}>
-                            <MetricLabels uid={ds.uid} metric={m.label_value} series={m.series_count} />
+            <div className={s.scroll}>
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th className={s.rank}>#</th>
+                    <th>Measurement</th>
+                    <th className={s.num}>Data streams</th>
+                    <th className={s.shareCol}>Share</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {(names?.cardinality ?? []).map((m, i) => {
+                    const isOpen = open === m.label_value;
+                    return (
+                      <React.Fragment key={m.label_value}>
+                        <tr className={s.row}>
+                          <td className={s.rank}>{i + 1}</td>
+                          <td className={s.mono}>
+                            <IconButton
+                              name={isOpen ? 'angle-down' : 'angle-right'}
+                              aria-label={isOpen ? 'Hide its tags' : 'Show its tags'}
+                              onClick={() => setOpen(isOpen ? undefined : m.label_value)}
+                            />
+                            {m.label_value}
+                          </td>
+                          <td className={s.num}>{fmt(m.series_count)}</td>
+                          <td className={s.shareCol}>
+                            <Stack alignItems="center" gap={1}>
+                              <Bar value={share(m.series_count, total)} />
+                              <span className={s.muted}>{pct(share(m.series_count, total))}</span>
+                            </Stack>
+                          </td>
+                          <td className={s.actions}>
+                            <LinkButton
+                              size="sm"
+                              variant="secondary"
+                              fill="text"
+                              icon="compass"
+                              href={locationUtil.assureBaseUrl(exploreUrl(ds.uid, m.label_value))}
+                            >
+                              View
+                            </LinkButton>
+                            <LinkButton
+                              size="sm"
+                              variant="secondary"
+                              fill="text"
+                              icon="trash-alt"
+                              href={telopiPanelUrl('data-policy')}
+                              target="_blank"
+                              tooltip="Owners and admins can stop sending this in the Telopi panel, under Data rules"
+                            >
+                              Stop sending…
+                            </LinkButton>
                           </td>
                         </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
+                        {isOpen && (
+                          <tr>
+                            <td />
+                            <td colSpan={4}>
+                              <MetricLabels uid={ds.uid} metric={m.label_value} series={m.series_count} />
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </section>
 
           <section>
@@ -278,53 +308,46 @@ export function UsageView() {
               A tag with many different values (such as user IDs, web addresses or server names) multiplies everything
               it is attached to.
             </Text>
-            <table className={s.table}>
-              <thead>
-                <tr>
-                  <th className={s.rank}>#</th>
-                  <th>Tag</th>
-                  <th className={s.num}>How many different ones</th>
-                  <th className={s.shareCol}>Share of the total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {labels.cardinality.map((l, i) => (
-                  <tr key={l.label_name} className={s.row}>
-                    <td className={s.rank}>{i + 1}</td>
-                    <td className={s.mono}>{l.label_name}</td>
-                    <td className={s.num}>{fmt(l.label_values_count)}</td>
-                    <td className={s.shareCol}>
-                      <Stack alignItems="center" gap={1}>
-                        <Bar value={share(l.label_values_count, labels.label_values_count_total)} />
-                        <span className={s.muted}>
-                          {pct(share(l.label_values_count, labels.label_values_count_total))}
-                        </span>
-                      </Stack>
-                    </td>
+            <div className={s.scroll}>
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th className={s.rank}>#</th>
+                    <th>Tag</th>
+                    <th className={s.num}>How many different ones</th>
+                    <th className={s.shareCol}>Share of the total</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {labels.cardinality.map((l, i) => (
+                    <tr key={l.label_name} className={s.row}>
+                      <td className={s.rank}>{i + 1}</td>
+                      <td className={s.mono}>{l.label_name}</td>
+                      <td className={s.num}>{fmt(l.label_values_count)}</td>
+                      <td className={s.shareCol}>
+                        <Stack alignItems="center" gap={1}>
+                          <Bar value={share(l.label_values_count, labels.label_values_count_total)} />
+                          <span className={s.muted}>
+                            {pct(share(l.label_values_count, labels.label_values_count_total))}
+                          </span>
+                        </Stack>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
-
-          <Stack justifyContent="flex-end">
-            <Button
-              variant="secondary"
-              fill="text"
-              icon="external-link-alt"
-              onClick={() => window.open(telopiPanelUrl('usage'), '_blank')}
-            >
-              See your bill in the Telopi panel
-            </Button>
-          </Stack>
         </>
       )}
     </div>
   );
 }
 
+/* eslint-disable @typescript-eslint/no-deprecated -- xl and sm, the new names, came with Grafana 13.3; this app runs from 13.2 on. */
 const getStyles = (theme: GrafanaTheme2) => ({
-  page: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(3), maxWidth: 1200 }),
+  page: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(3), maxWidth: 1200, minWidth: 0 }),
+  scroll: css({ overflowX: 'auto' }),
   stats: css({ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: theme.spacing(2) }),
   stat: css({
     padding: theme.spacing(2),
@@ -332,7 +355,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     background: theme.colors.background.secondary,
     border: `1px solid ${theme.colors.border.weak}`,
   }),
-  statValue: css({ fontSize: theme.typography.xl.fontSize, fontWeight: theme.typography.fontWeightMedium }),
+  statValue: css({ fontSize: theme.typography.h2.fontSize, fontWeight: theme.typography.fontWeightMedium }),
   statLabel: css({ color: theme.colors.text.secondary }),
   table: css({
     width: '100%',
@@ -348,11 +371,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
   row: css({ '&:hover': { background: theme.colors.action.hover } }),
   rank: css({ width: 40, color: theme.colors.text.secondary }),
   num: css({ textAlign: 'right !important' as 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
-  shareCol: css({ width: 260 }),
-  mono: css({ fontFamily: theme.typography.fontFamilyMonospace, wordBreak: 'break-all' }),
+  shareCol: css({ width: 260, [theme.breakpoints.down('md')]: { width: 'auto' } }),
+  mono: css({ fontFamily: theme.typography.fontFamilyMonospace, wordBreak: 'break-all', minWidth: 160 }),
   muted: css({
     color: theme.colors.text.secondary,
-    fontSize: theme.typography.sm.fontSize,
+    fontSize: theme.typography.bodySmall.fontSize,
     whiteSpace: 'nowrap',
   }),
   actions: css({ whiteSpace: 'nowrap', textAlign: 'right !important' as 'right' }),
@@ -362,7 +385,16 @@ const getStyles = (theme: GrafanaTheme2) => ({
     minWidth: 120,
     borderRadius: theme.shape.radius.pill,
     background: theme.colors.background.canvas,
+    [theme.breakpoints.down('md')]: { display: 'none' },
   }),
   barFill: css({ height: '100%', borderRadius: theme.shape.radius.pill, background: theme.colors.primary.main }),
-  detail: css({ padding: theme.spacing(1, 0, 2), maxWidth: 560 }),
+  // On a phone it stays on the screen, while the table around it scrolls.
+  detail: css({
+    padding: theme.spacing(1, 0, 2),
+    maxWidth: 560,
+    [theme.breakpoints.down('sm')]: {
+      maxWidth: 'calc(100vw - 88px)',
+      'th, td': { whiteSpace: 'normal', minWidth: 0 },
+    },
+  }),
 });

@@ -7,7 +7,7 @@ export const usagePage = new SceneAppPage({
   title: 'Usage',
   url: prefixRoute(ROUTES.Usage),
   routePath: ROUTES.Usage,
-  subTitle: 'Which data costs you the most, and what you could stop sending.',
+  subTitle: 'Which data you send the most of, and what you could stop sending.',
   getScene: () =>
     new EmbeddedScene({
       body: new SceneFlexLayout({
