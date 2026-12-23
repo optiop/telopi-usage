@@ -3,7 +3,6 @@ import { css } from '@emotion/css';
 import { GrafanaTheme2, locationUtil } from '@grafana/data';
 import {
   Alert,
-  Button,
   IconButton,
   LinkButton,
   LoadingPlaceholder,
@@ -145,7 +144,8 @@ export function UsageView() {
       <Stack justifyContent="space-between" alignItems="center" wrap="wrap">
         <Text color="secondary">
           How much data you send right now, for this Grafana only. A data stream is one thing being measured, such as
-          the memory of one server. You pay for every data stream, so the biggest items below are where you can save.
+          the memory of one server. Your plan calls them active series and counts the most you had on any day of the
+          month, so that number can be higher than the one here. The biggest items below are where you can save.
         </Text>
         <Stack gap={1}>
           <RadioButtonGroup
@@ -159,6 +159,20 @@ export function UsageView() {
           />
           <IconButton name="sync" tooltip="Refresh" onClick={load} />
         </Stack>
+      </Stack>
+
+      <Stack alignItems="center" wrap="wrap">
+        <Text color="secondary">Logs, traces and AI units are not on this page.</Text>
+        <LinkButton
+          size="sm"
+          variant="secondary"
+          icon="external-link-alt"
+          href={telopiPanelUrl('usage')}
+          target="_blank"
+          rel="noreferrer"
+        >
+          See what you have used of your plan
+        </LinkButton>
       </Stack>
 
       {error && (
@@ -310,17 +324,6 @@ export function UsageView() {
               </table>
             </div>
           </section>
-
-          <Stack justifyContent="flex-end">
-            <Button
-              variant="secondary"
-              fill="text"
-              icon="external-link-alt"
-              onClick={() => window.open(telopiPanelUrl('usage'), '_blank')}
-            >
-              See your bill in the Telopi panel
-            </Button>
-          </Stack>
         </>
       )}
     </div>

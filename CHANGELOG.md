@@ -10,10 +10,14 @@
 - Alerts that nothing keeps a record of are in a group of their own, "No grade",
   with the setting that gives them one
   ([#17](https://github.com/optiop/telopi-usage/pull/17)).
-- The numbers on the Usage page count only what still receives data, as the bill
+- The numbers on the Usage page count only what still receives data, as the plans
   and the Telopi panel do. Before, they also counted what had stopped a while
-  ago, so they read higher than the bill (PLT-199,
+  ago, so they read higher (PLT-199,
   [#11](https://github.com/optiop/telopi-usage/pull/11)).
+- The Usage page no longer says that every data stream is paid for: a plan
+  includes a number of them, counted at the month's highest day. The link to what
+  you have used of your plan, logs, traces and AI units included, is now at the
+  top.
 - The Usage page fits on a phone, and it opens in Grafana 13.2, where it
   crashed.
 
