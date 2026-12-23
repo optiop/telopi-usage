@@ -1,11 +1,21 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import { topValues } from './api';
 import { UsageView } from './UsageView';
 
-jest.mock('../../dataSources', () => ({ findDataSource: () => ({ uid: 'm' }) }));
+let source: { uid: string } | undefined;
+jest.mock('../../dataSources', () => ({ findDataSource: () => source }));
 jest.mock('./api', () => ({
   ...jest.requireActual('./api'),
-  topValues: async () => ({
+  topValues: jest.fn(),
+  topLabels: async () => ({ label_values_count_total: 10, label_names_count: 3, cardinality: [] }),
+}));
+
+const planLink = () => screen.getByRole('link', { name: /See what you have used of your plan/ });
+
+beforeEach(() => {
+  source = { uid: 'm' };
+  jest.mocked(topValues).mockResolvedValue({
     series_count_total: 9000,
     labels: [
       {
@@ -15,18 +25,28 @@ jest.mock('./api', () => ({
         cardinality: [{ label_value: 'up', series_count: 4500 }],
       },
     ],
-  }),
-  topLabels: async () => ({ label_values_count_total: 10, label_names_count: 3, cardinality: [] }),
-}));
+  });
+});
 
 it('says how the plan counts, and where the rest of the plan is', async () => {
   render(<UsageView />);
   expect(await screen.findByText('9,000')).toBeInTheDocument();
-  expect(screen.getByText(/Your plan calls them active series and counts the most you had/)).toBeInTheDocument();
+  expect(screen.getByText(/It counts your highest day of the billing month, up to yesterday/)).toBeInTheDocument();
   expect(screen.queryByText(/You pay for every/)).not.toBeInTheDocument();
   expect(screen.getByText(/Logs, traces and AI units are not on this page/)).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: /See what you have used of your plan/ })).toHaveAttribute(
-    'href',
-    'https://telopi.com/app/usage'
-  );
+  expect(planLink()).toHaveAttribute('href', 'https://telopi.com/app/usage');
+});
+
+it('keeps the link to the plan when the numbers do not load', async () => {
+  jest.mocked(topValues).mockRejectedValue(new Error('down'));
+  render(<UsageView />);
+  expect(await screen.findByText('Could not load your usage')).toBeInTheDocument();
+  expect(planLink()).toBeInTheDocument();
+});
+
+it('keeps the link to the plan without metrics to read', () => {
+  source = undefined;
+  render(<UsageView />);
+  expect(screen.getByText('Nothing to show yet')).toBeInTheDocument();
+  expect(planLink()).toBeInTheDocument();
 });

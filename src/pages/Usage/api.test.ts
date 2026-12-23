@@ -10,7 +10,7 @@ describe('cardinality API helpers', () => {
       'label_names%5B%5D=__name__&selector=%7Bjob%3D%22x%22%7D&limit=20&count_method=active'
     );
   });
-  it('counts only what still receives data, as the bill does, in both questions', async () => {
+  it('counts only what still receives data, as the plan does, in both questions', async () => {
     const get = jest.fn().mockResolvedValue({});
     jest.mocked(getBackendSrv).mockReturnValue({ get } as unknown as ReturnType<typeof getBackendSrv>);
     await topValues('gaas-mimir', '__name__', 20);
