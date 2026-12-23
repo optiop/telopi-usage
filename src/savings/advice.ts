@@ -220,7 +220,8 @@ export interface Risk {
  */
 export function risksOf(programs: Program[]): Risk[] {
   const order: RiskKind[] = ['stopped', 'at-limit', 'short'];
-  const missing = ({ memory: m, copies }: Program) => ((m.advised ?? m.highest ?? 0) - (m.now ?? 0)) * copies;
+  const missing = ({ memory: m, copies }: Program) =>
+    (Math.max(m.advised ?? 0, m.highest ?? 0) - (m.now ?? 0)) * copies;
   return programs
     .flatMap((program): Risk[] => {
       const { now = 0, advised, limitNow, highest = 0 } = program.memory;
@@ -239,16 +240,20 @@ export function risksOf(programs: Program[]): Risk[] {
 const STEP = 16 * 2 ** 20;
 
 /**
- * The least memory the page may tell someone to go down to: never below what a
+ * The least memory the page may tell someone to reserve: never below what a
  * copy really used at its highest, though the job's number, made for the usual
- * day, can be. Undefined when the limit would not hold that either.
+ * day, can be.
  */
-function safeMemory({ memory: m }: Program): number | undefined {
-  const limit = m.limitAdvised ?? m.limitNow;
-  if (m.advised === undefined || m.highest === undefined || (limit !== undefined && limit < m.highest)) {
-    return undefined;
-  }
-  return Math.max(m.advised, Math.ceil(m.highest / STEP) * STEP);
+export function safeMemory({ memory: m }: Program): number | undefined {
+  return m.advised === undefined || m.highest === undefined
+    ? undefined
+    : Math.max(m.advised, Math.ceil(m.highest / STEP) * STEP);
+}
+
+/** As safeMemory, to go down to: undefined when the limit would not hold what was used either. */
+function safeToLower(program: Program): number | undefined {
+  const { limitNow, limitAdvised = limitNow, highest = 0 } = program.memory;
+  return limitAdvised !== undefined && limitAdvised < highest ? undefined : safeMemory(program);
 }
 
 export interface Spare {
@@ -272,7 +277,7 @@ export function sparesOf(programs: Program[]): Spare[] {
     .flatMap((program) =>
       (['cpu', 'memory'] as const).flatMap((resource): Spare[] => {
         const { now } = program[resource];
-        const advised = resource === 'cpu' ? program.cpu.advised : safeMemory(program);
+        const advised = resource === 'cpu' ? program.cpu.advised : safeToLower(program);
         return now === undefined || advised === undefined || advised >= now
           ? []
           : [{ program, resource, now, advised, freed: (now - advised) * program.copies }];

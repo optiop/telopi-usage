@@ -1,4 +1,4 @@
-import { Advice, Cluster, DAY, Program, Risk, Servers, serversTooEarly, Spare } from '../../savings/advice';
+import { Advice, Cluster, DAY, Program, Risk, safeMemory, Servers, serversTooEarly, Spare } from '../../savings/advice';
 import { Saving } from '../../savings/prices';
 
 /** Everything the page Savings and risks says, in plain words (PLT-331). Design: PLT-334 in Figma. */
@@ -54,20 +54,23 @@ export function whyRisk({ program: { memory: m }, kind }: Risk, { windowDays }: 
   return kind === 'at-limit' ? `${used} of the ${mb(m.limitNow!)} it may use.` : `${used}.`;
 }
 
-/** Never lower than today's. None where there is none today: a new limit could stop a program that runs well. */
-export function limitToSet({ limitNow, limitAdvised = 0 }: Program['memory']): string | undefined {
-  return limitNow ? `limit ${mb(Math.max(limitAdvised, limitNow))}` : undefined;
+/**
+ * Never lower than today's, or than what we say to reserve: Kubernetes refuses
+ * that. None where there is none today: a new limit could stop a program that
+ * runs well.
+ */
+export function limitToSet({ limitNow, limitAdvised = 0 }: Program['memory'], reserve = 0): string | undefined {
+  return limitNow ? `limit ${mb(Math.max(limitAdvised, limitNow, reserve))}` : undefined;
 }
 
-/** What to set. A program at risk is never told to reserve less. */
-export function riskAdvice({ program: { memory: m } }: Risk): { reserve?: string; limit?: string } {
-  if (m.advised === undefined) {
+/** What to set. A program at risk is never told to reserve less, nor less than it used at its highest. */
+export function riskAdvice({ program }: Risk): { reserve?: string; limit?: string } {
+  const safe = safeMemory(program);
+  if (safe === undefined) {
     return {};
   }
-  return {
-    reserve: mb(Math.max(m.advised, m.now ?? 0)),
-    limit: limitToSet(m),
-  };
+  const reserve = Math.max(safe, program.memory.now ?? 0);
+  return { reserve: mb(reserve), limit: limitToSet(program.memory, reserve) };
 }
 
 export function whySpare({ resource, program }: Spare): string {
