@@ -1,4 +1,4 @@
-import { Cluster, Servers, serversThatGo, Volume } from './advice';
+import { Cluster, Servers, spareServers, Volume } from './advice';
 
 /**
  * What the customer pays, typed in by them and kept in this app's settings.
@@ -30,16 +30,16 @@ export interface PriceLine {
   key: string;
   kind: 'server' | 'storage';
   name: string;
-  /** Servers that can go, or GB nobody uses. */
+  /** Spare servers, or GB no program opened. */
   amount: number;
   servers?: Servers;
   volumes?: Volume[];
 }
 
-/** What a price is needed for: only what can go. */
+/** What a price is needed for: only what looks spare. */
 export function priceLines(cluster: Cluster): PriceLine[] {
   const lines = new Map<string, PriceLine>();
-  for (const servers of serversThatGo(cluster)) {
+  for (const servers of spareServers(cluster)) {
     const key = serverKey(servers);
     if (key) {
       const line = lines.get(key);
@@ -71,16 +71,16 @@ export interface Saving {
   volumes: number;
   serverEuros: number;
   volumeEuros: number;
-  /** Something that can go has a price. */
+  /** Something that looks spare has a price. */
   priced: boolean;
-  /** Things that can go and have no price yet, but could get one. */
+  /** Things that look spare and have no price yet, but could get one. */
   unpriced: number;
-  /** Servers that can go and whose type is not known, so that they get no price. */
+  /** Spare servers whose type is not known, so they get no price. */
   untyped: number;
 }
 
 export function savingOf(cluster: Cluster, { euros }: Prices): Saving {
-  const go = serversThatGo(cluster);
+  const go = spareServers(cluster);
   const saving: Saving = {
     servers: go.reduce((n, s) => n + s.canGo, 0),
     volumes: cluster.volumes.length,

@@ -1,4 +1,15 @@
-import { Advice, Cluster, DAY, Program, Risk, safeMemory, Servers, serversTooEarly, Spare } from '../../savings/advice';
+import {
+  Advice,
+  Cluster,
+  DAY,
+  Program,
+  Risk,
+  safeMemory,
+  Servers,
+  serversMemoryOnly,
+  serversTooEarly,
+  Spare,
+} from '../../savings/advice';
 import { Saving } from '../../savings/prices';
 
 /** Everything the page Savings and risks says, in plain words (PLT-331). Design: PLT-334 in Figma. */
@@ -144,7 +155,10 @@ export function savingCard({ cluster, saving, risks, advice, price }: CardProps)
     if (early.length > 0) {
       return { big: 'Too early to say', text: whyTooEarly(cluster, early, advice) };
     }
-    const all = have === 1 ? 'You need your only server.' : `You need all ${have} servers.`;
+    if (serversMemoryOnly(cluster).length > 0) {
+      return { big: 'Not known yet', text: 'For your servers we checked memory, but not the processor.' };
+    }
+    const all = have === 1 ? 'You have one server.' : `We found none of your ${have} servers to be spare.`;
     return { big: '€0 a month', text: risks > 0 ? `${all} Fix the programs below first.` : all };
   }
 
@@ -160,6 +174,7 @@ export function savingCard({ cluster, saving, risks, advice, price }: CardProps)
         early.reduce((n, s) => n + s.have, 0),
         'server'
       )} it is too early to say.`,
+    serversMemoryOnly(cluster).length > 0 && 'For other servers we checked memory, but not the processor.',
   ].filter(Boolean);
 
   if (!saving.priced) {
@@ -178,31 +193,53 @@ export function savingCard({ cluster, saving, risks, advice, price }: CardProps)
   }
   const parts = [
     saving.serverEuros > 0 &&
-      `${saving.servers - saving.untyped} of your ${have} servers can go: ${euros(saving.serverEuros)}.`,
-    saving.volumeEuros > 0 && `${count(saving.volumes, 'volume')} nobody uses: ${euros(saving.volumeEuros)}.`,
-    saving.unpriced > 0 && 'Some prices are missing below, so it may be more.',
+      `${saving.servers - saving.untyped} of your ${have} servers ${saving.servers - saving.untyped === 1 ? 'looks' : 'look'} spare: ${euros(saving.serverEuros)}.`,
+    saving.volumeEuros > 0 && `${count(saving.volumes, 'volume')} no program opened: ${euros(saving.volumeEuros)}.`,
+    saving.unpriced > 0 && 'Some prices are missing below and are not in this sum.',
     ...more,
+    'You save it only after the steps below.',
     // The page does not see contracts, and a server paid for a year costs the same without it.
     'If you have a contract, only once it ends.',
   ];
   // The sum of the parts as they are shown, so that it adds up for whoever checks.
   const whole = Math.floor(saving.serverEuros + 1e-6) + Math.floor(saving.volumeEuros + 1e-6);
   return {
-    big: `${euros(whole || saving.serverEuros + saving.volumeEuros)} a month`,
+    big: `Up to ${euros(whole || saving.serverEuros + saving.volumeEuros)} a month`,
     text: parts.filter(Boolean).join(' '),
     priced: true,
   };
 }
 
-/** The numbers behind "1 server can go". */
+/** The numbers behind "1 server looks spare", or behind what was checked of it. */
 export function serverFacts(s: Servers): Array<[string, string]> {
   const stay = s.have - s.canGo;
+  const left = count(stay, 'server');
   return [
     ['You have', count(s.have, 'server')],
-    ['Needed, with room to spare', count(s.needed, 'server')],
-    ['Busiest hour', `${gb(s.memoryHighest)} used, ${gb((s.memoryHave / s.have) * stay)} stay`],
+    ['Memory, busiest hour', `${gb(s.memoryHighest)} used, ${left} have ${gb((s.memoryHave / s.have) * stay)}`],
+    [
+      'Processor, busiest moment',
+      s.cpuHighest === undefined
+        ? 'Not checked'
+        : `${cores(s.cpuHighest)} used, ${left} have ${cores((s.cpuHave / s.have) * stay)}`,
+    ],
   ];
 }
+
+export const serversTitle = (s: Servers) =>
+  s.cpuHighest === undefined
+    ? 'We checked only the memory of your servers'
+    : `${count(s.canGo, 'server')} ${s.canGo === 1 ? 'looks' : 'look'} spare`;
+
+/** What the numbers cannot see, said next to them and not only under "How we worked this out". */
+export const NOT_CHECKED =
+  'We cannot see everything. Do not remove a server that runs Kubernetes itself, or one with a program tied to it, by a disk on that server or by a rule. Programs that send us no metrics are not counted. A server added for an update, or by an autoscaler, goes by itself.';
+
+/** Said where a lower CPU number is advised. */
+export const AUTOSCALER =
+  'If a program gets more copies by its CPU use, a lower number starts more of them: change that rule too.';
+
+export const NOT_LOOKED_AT = 'Jobs, and programs with no copy running at night, are not checked.';
 
 export function howWeWorkedItOut(advice: Advice): string[] {
   const { windowDays, leftOut } = advice;
@@ -211,7 +248,9 @@ export function howWeWorkedItOut(advice: Advice): string[] {
     `We compared what each program reserves with what it used in those ${windowDays} days, plus 15% to spare. A program that changed what it reserves counts from that day on, and gets advice after 7 days.`,
     'We never advise less memory than a program used at its highest. While a program has too few days, ran out of memory or keeps growing, we do not list it as “reserved but not used”.',
     'Programs keep files in memory for speed. A server drops those before it stops a program. Where your cluster says how much that is, we leave it out when we compare with the limit. Where it does not, a program can look closer to its limit than it is.',
-    'We count money only when a whole server or volume can go. For servers, one spare stays, and the busiest hour must still fit with 20% free.',
+    'We count money only for a whole server or volume. A server looks spare when the others hold the memory of the busiest hour and the processor use of the busiest moment, each with 20% free, and one spare stays. Where the processor was not checked, we call no server spare.',
+    NOT_CHECKED,
+    NOT_LOOKED_AT,
     'We do not see your contracts. If you pay for a server for a year, you may save nothing until it ends.',
     'Memory is counted as Kubernetes does: 1 MB here is 1 Mi there.',
     ...(leftOut > 0

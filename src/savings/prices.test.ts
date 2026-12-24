@@ -23,7 +23,7 @@ it.each([
   expect(parsePrice(typed)).toBe(price);
 });
 
-it('asks for the prices of what can go, once each', () => {
+it('asks for the prices of what looks spare, once each', () => {
   expect(priceLines(cluster(goes)).map((l) => [l.key, l.amount])).toEqual([
     [SERVER, 1],
     ['storage/gp3', 150],

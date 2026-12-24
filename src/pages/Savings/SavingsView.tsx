@@ -12,7 +12,8 @@ import {
   Risk,
   risksOf,
   Servers,
-  serversThatGo,
+  serversMemoryOnly,
+  spareServers,
   Spare,
   sparesOf,
 } from '../../savings/advice';
@@ -36,6 +37,10 @@ import {
   riskAdvice,
   savingCard,
   serverFacts,
+  serversTitle,
+  AUTOSCALER,
+  NOT_CHECKED,
+  NOT_LOOKED_AT,
   size,
   where,
   whyRisk,
@@ -230,7 +235,7 @@ function Spares({ spares, cluster, advice }: { spares: Spare[]; cluster: Cluster
   return (
     <ProgramList
       title="Reserved but not used"
-      intro={`Changing these makes room for other programs. It does not lower your bill today. Per copy. Kubernetes metrics, ${period(advice)}.`}
+      intro={`Changing these makes room for other programs. It does not lower your bill today. ${spares.some((x) => x.resource === 'cpu') ? `${AUTOSCALER} ` : ''}Per copy. Kubernetes metrics, ${period(advice)}.`}
       rows={spares.map((spare) => {
         const show = spare.resource === 'cpu' ? cores : mb;
         return (
@@ -250,9 +255,9 @@ function Spares({ spares, cluster, advice }: { spares: Spare[]; cluster: Cluster
   );
 }
 
-function ServersCanGo({ servers, advice, lower }: { servers: Servers; advice: Advice; lower: boolean }) {
+function SpareServers({ servers, advice, lower }: { servers: Servers; advice: Advice; lower: boolean }) {
   const s = useStyles2(getStyles);
-  const title = `${count(servers.canGo, 'server')} can go`;
+  const title = serversTitle(servers);
   return (
     <Box label={title}>
       <Title title={title}>
@@ -268,8 +273,14 @@ function ServersCanGo({ servers, advice, lower }: { servers: Servers; advice: Ad
         ))}
       </dl>
       <div className={cx(s.foot, s.muted)}>
-        {lower && 'First set what your programs reserve as listed below. '}
-        Move the programs off one server and wait a day. Remove it only if every program still runs.
+        {servers.cpuHighest === undefined ? (
+          'So we cannot say whether one is spare.'
+        ) : (
+          <>
+            {lower && 'First set what your programs reserve as listed below. '}
+            Move the programs off one server and wait a day. Remove it only if every program still runs. {NOT_CHECKED}
+          </>
+        )}
       </div>
     </Box>
   );
@@ -278,10 +289,11 @@ function ServersCanGo({ servers, advice, lower }: { servers: Servers; advice: Ad
 function Volumes({ cluster, prices, advice }: { cluster: Cluster; prices: Prices; advice: Advice }) {
   const s = useStyles2(getStyles);
   return (
-    <Box label="Volumes nobody uses">
-      <Title title="Volumes nobody uses">
-        No program opened them in {advice.windowDays} days. Look inside before you delete one: it cannot be undone.
-        Kubernetes metrics, {period(advice)}.
+    <Box label="Volumes no program opened">
+      <Title title="Volumes no program opened">
+        Not in {advice.windowDays} days. A program that is switched off or runs rarely may still need one. Look inside
+        before you delete it: it cannot be undone. Some disks stay, and cost money, until you delete them at your
+        provider too. Kubernetes metrics, {period(advice)}.
       </Title>
       <ul className={s.list}>
         {cluster.volumes.map((v) => {
@@ -305,8 +317,12 @@ function Volumes({ cluster, prices, advice }: { cluster: Cluster; prices: Prices
 
 function about({ servers, volumes, amount }: PriceLine): string {
   return servers
-    ? [servers.region ?? 'region not known', size(servers), `${count(amount, 'server')} can go`].join(', ')
-    : `${count(volumes!.length, 'volume')} nobody uses, ${gb(amount * 2 ** 30)}`;
+    ? [
+        servers.region ?? 'region not known',
+        size(servers),
+        `${count(amount, 'server')} ${amount === 1 ? 'looks' : 'look'} spare`,
+      ].join(', ')
+    : `${count(volumes!.length, 'volume')} no program opened, ${gb(amount * 2 ** 30)}`;
 }
 
 const asTyped = (price?: number) => (price === undefined ? '' : String(price));
@@ -437,7 +453,7 @@ function How({ advice }: { advice: Advice }) {
   );
 }
 
-/** Said whenever a type is missing, also when no server can go: it is why no price is asked for. */
+/** Said whenever a type is missing, also when no server looks spare: it is why no price is asked for. */
 function TypeNotKnown({ servers }: { servers: Servers[] }) {
   if (servers.length === 0) {
     return null;
@@ -551,7 +567,7 @@ export function SavingsReport({ advice: all, prices, pricesFailed, now, mayChang
           big={risks.length === 0 && judged === 0 ? 'Too early to say' : count(risks.length, 'program')}
           from={from}
         >
-          {risks.length > 0 ? 'They may run out of memory.' : judged > 0 && 'None is short of memory.'}
+          {risks.length > 0 ? 'They may run out of memory.' : judged > 0 && 'None we checked is short of memory.'}
           {advice.leftOut > 0 &&
             ` ${count(advice.leftOut, 'more program')} ${advice.leftOut === 1 ? 'is' : 'are'} not checked${all.clusters.length > 1 ? ', in all environments together' : ' here'}.`}
           {early > 0 && ` ${count(early, 'program')} ${early === 1 ? 'has' : 'have'} less than 7 days of data.`}
@@ -573,8 +589,8 @@ export function SavingsReport({ advice: all, prices, pricesFailed, now, mayChang
         </Message>
       )}
       {formOnTop && form}
-      {serversThatGo(cluster).map((x) => (
-        <ServersCanGo
+      {[...spareServers(cluster), ...serversMemoryOnly(cluster)].map((x) => (
+        <SpareServers
           key={JSON.stringify([x.type, x.region, x.cores, x.memoryGib])}
           servers={x}
           advice={advice}
@@ -586,14 +602,11 @@ export function SavingsReport({ advice: all, prices, pricesFailed, now, mayChang
         <Risks key={`risks ${cluster.name}`} risks={risks} cluster={cluster} advice={advice} />
       ) : (
         judged > 0 && (
-          <Message
-            icon="check"
-            tone="good"
-            title={advice.leftOut > 0 ? 'No program we checked is short of memory' : 'No program is short of memory'}
-          >
+          <Message icon="check" tone="good" title="No program we checked is short of memory">
             {early > 0
               ? `That is ${count(judged, 'program')}. For ${early} more it is too early to say.`
-              : `Each stayed within what it reserves today at least 95% of the time, and none ran out of memory with it or came close to its limit. Kubernetes metrics, ${period(advice)}.`}
+              : `Each stayed within what it reserves today at least 95% of the time, and none ran out of memory with it or came close to its limit. Kubernetes metrics, ${period(advice)}.`}{' '}
+            {NOT_LOOKED_AT}
           </Message>
         )
       )}

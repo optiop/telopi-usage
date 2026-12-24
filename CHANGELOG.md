@@ -5,6 +5,13 @@
 - Savings and risks: a program that keeps many files in memory no longer counts as
   "At its limit", where the cluster says how much of its memory that is. Where it
   does not, the page says that those files are included.
+- Savings and risks: the page no longer says that a server "can go". It says that
+  one looks spare, and only when its processor was checked as well as its memory.
+  Where only memory was checked it says that, and counts no euros. Next to it
+  stands what the page cannot see.
+- Savings and risks: euros are "up to". Volumes are those "no program opened", as
+  one that is switched off may still need them. It also says that jobs are not
+  checked, and that a lower CPU number can start more copies of a program.
 
 ## 0.3.0 (unreleased)
 

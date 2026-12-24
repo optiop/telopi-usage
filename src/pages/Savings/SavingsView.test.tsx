@@ -52,7 +52,9 @@ afterEach(() => jest.restoreAllMocks());
 it('says €0 and what to fix first', async () => {
   await show('nothing-to-save');
   expect(card('You could save').getByText('€0 a month')).toBeInTheDocument();
-  expect(card('You could save').getByText(/You need all 3 servers. Fix the programs below first./)).toBeInTheDocument();
+  expect(
+    card('You could save').getByText(/We found none of your 3 servers to be spare. Fix the programs below first./)
+  ).toBeInTheDocument();
   expect(card('At risk').getByText('7 programs')).toBeInTheDocument();
   const list = card('Fix these first: they could run out of memory');
   expect(list.getAllByRole('listitem')).toHaveLength(5);
@@ -81,9 +83,11 @@ it('counts euros only with the typed prices', async () => {
   fireEvent.change(screen.getByLabelText('m5.xlarge'), { target: { value: '140' } });
   fireEvent.change(screen.getByLabelText('gp3 storage'), { target: { value: '0.09' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save prices' }));
-  expect(await screen.findByText('€153 a month')).toBeInTheDocument();
+  expect(await screen.findByText('Up to €153 a month')).toBeInTheDocument();
   expect(savePrices).toHaveBeenCalledWith(PRICED.euros, 'Tom Berger');
-  expect(screen.getByText(/1 of your 4 servers can go: €140. 2 volumes nobody uses: €13./)).toBeInTheDocument();
+  expect(
+    screen.getByText(/1 of your 4 servers looks spare: €140. 2 volumes no program opened: €13. You save it only after/)
+  ).toBeInTheDocument();
   expect(screen.getByText(/If you have a contract, only once it ends/)).toBeInTheDocument();
   expect(screen.getByText('Saved.')).toBeInTheDocument();
 });
@@ -122,8 +126,8 @@ it('does not ask those for prices who cannot type them in', async () => {
 
 it('shows a sum that is the sum of its parts', async () => {
   await show('a-server-can-go', { euros: { 'server/m5.xlarge/eu-central-1': 140.6, 'storage/gp3': 0.09 } });
-  expect(screen.getByText(/can go: €140. 2 volumes nobody uses: €13./)).toBeInTheDocument();
-  expect(screen.getByText('€153 a month')).toBeInTheDocument();
+  expect(screen.getByText(/looks spare: €140. 2 volumes no program opened: €13./)).toBeInTheDocument();
+  expect(screen.getByText('Up to €153 a month')).toBeInTheDocument();
 });
 
 it('says that it did not check every program when the job left some out', async () => {
@@ -163,7 +167,7 @@ it('promises nothing from too little history, but warns', async () => {
   expect(card('At risk').getByText('1 program')).toBeInTheDocument();
   expect(card('Reserved, not used').getByText('Too early to say')).toBeInTheDocument();
   expect(screen.getByText(/Numbers from the last 9 days/)).toBeInTheDocument();
-  expect(screen.queryByText(/€\d|can go/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/€\d|can go|spare/)).not.toBeInTheDocument();
 });
 
 it('promises no saving where only fourteen days are kept, and does not say that all 28 were read', async () => {
@@ -173,7 +177,7 @@ it('promises no saving where only fourteen days are kept, and does not say that 
   expect(screen.getByText(/25 November to 23 December, with days missing, worked out on/)).toBeInTheDocument();
   expect(screen.getByText(/Numbers from the last 13 days/)).toBeInTheDocument();
   expect(card('At risk').getByText('1 program')).toBeInTheDocument();
-  expect(screen.queryByText(/€\d|can go|your plan/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/€\d|can go|spare|your plan/i)).not.toBeInTheDocument();
 });
 
 it('says that days are missing only of the cluster it shows', async () => {
@@ -193,10 +197,10 @@ it('says why it is too early when only an unlisted young pod holds the servers b
 
 it('says when nothing is short of memory, with one server', async () => {
   await show('nothing-to-fix');
-  expect(screen.getByText('No program is short of memory')).toBeInTheDocument();
+  expect(screen.getByText('No program we checked is short of memory')).toBeInTheDocument();
   // Not that each reserves its highest use: a short peak above it is no risk.
   expect(screen.getByText(/Each stayed within what it reserves today at least 95% of the time/)).toBeInTheDocument();
-  expect(card('You could save').getByText(/You need your only server/)).toBeInTheDocument();
+  expect(card('You could save').getByText(/You have one server/)).toBeInTheDocument();
 });
 
 it('offers a choice only between several clusters', async () => {
@@ -232,6 +236,27 @@ it.each(['not-yet', 'no-kubernetes'] as const)('promises no numbers by a day, %s
   expect(screen.getByText(/once this is switched on for your Grafana/)).toBeInTheDocument();
   expect(screen.getByText(/a Grafana that keeps fewer days shows none/)).toBeInTheDocument();
   expect(screen.queryByText(/every night|tonight|tomorrow/i)).not.toBeInTheDocument();
+});
+
+it('says of servers whose processor was not checked only what was checked', async () => {
+  await show('memory-only', PRICED);
+  expect(card('You could save').getByText('Not known yet')).toBeInTheDocument();
+  const box = card('We checked only the memory of your servers');
+  expect(box.getByText('Not checked')).toBeInTheDocument();
+  expect(box.getByText('So we cannot say whether one is spare.')).toBeInTheDocument();
+  expect(screen.queryByText(/€\d|can go|looks? spare|Remove it/)).not.toBeInTheDocument();
+});
+
+it('names next to a spare server what it cannot see, and never says that it can go', async () => {
+  await show('a-server-can-go', PRICED);
+  const box = card('1 server looks spare');
+  expect(box.getByText('5.2 cores used, 3 servers have 12 cores')).toBeInTheDocument();
+  expect(box.getByText(/Do not remove a server that runs Kubernetes itself/)).toBeInTheDocument();
+  expect(
+    card('Volumes no program opened').getByText(/switched off or runs rarely may still need one/)
+  ).toBeInTheDocument();
+  expect(card('Reserved but not used').getByText(/a lower number starts more of them/)).toBeInTheDocument();
+  expect(screen.queryByText(/can go|nobody uses/)).not.toBeInTheDocument();
 });
 
 it('explains how it was worked out', async () => {

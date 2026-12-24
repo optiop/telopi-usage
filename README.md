@@ -67,8 +67,8 @@ the alerting pages:
 ### Savings and risks
 
 The page **Savings and risks** (`/a/optiop-telopiusage-app/savings-and-risks`,
-`src/pages/Savings`) shows which Kubernetes servers and volumes a customer could
-do without, which programs may run out of memory, and what is reserved but not
+`src/pages/Savings`) shows which Kubernetes servers look spare, which volumes no
+program opened, which programs may run out of memory, and what is reserved but not
 used.
 
 It works nothing out about the cluster itself. A nightly job in Telopi's platform
@@ -83,6 +83,9 @@ the Grafana's Mimir data source, so a Grafana without that job shows no numbers.
 
 What it never does:
 
+- **Say that a server can go.** It says that one looks spare, what was checked
+  and what was not. Where the job did not check the processor (no `cpu_highest`),
+  it says that only memory was checked, and shows no euros for that server.
 - **Count money from a number the job holds back** (`telopi_advice_*_held`: too
   few days, a changed reservation, a kill, growing memory). It then says "Too
   early to say". Where fewer than 28 days are kept, that is for good: the page

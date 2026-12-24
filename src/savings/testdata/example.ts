@@ -31,6 +31,8 @@ interface S {
   heldPrograms?: number;
   /** GB used at the busiest hour. */
   highest?: number;
+  /** Cores used at the busiest moment; left out by a job that checks memory only. */
+  cpuHighest?: number;
 }
 
 export interface Night {
@@ -92,6 +94,8 @@ export function night(clusters: Night[], { at = NIGHT, leftOut = 0 } = {}): Samp
         held_programs: s.heldPrograms ?? 0,
         memory_have: s.have * gib * GB,
         memory_highest: (s.highest ?? 20) * GB,
+        cpu_have: s.have * (s.cores ?? 4),
+        cpu_highest: s.cpuHighest,
       };
       Object.entries(figures).forEach(([figure, v]) => add('telopi_advice_servers', { ...labels, figure }, v));
       s.held?.forEach((reason) => add('telopi_advice_servers_held', { ...labels, reason }, 1));
@@ -133,14 +137,15 @@ export const NIGHTS: Record<string, Night[]> = {
   'a-server-can-go': [
     {
       programs: [...RISKY.slice(1), ...ROOMY],
-      servers: [{ ...TYPE, have: 4, needed: 3, canGo: 1, highest: 31 }],
+      servers: [{ ...TYPE, have: 4, needed: 3, canGo: 1, highest: 31, cpuHighest: 5.2 }],
       volumes: [
         ['old-orders-db', 100, 'gp3'],
         ['test-import', 50, 'gp3'],
       ],
     },
   ],
-  'type-not-known': [{ programs: ROOMY, servers: [{ have: 4, needed: 3, canGo: 1, highest: 31 }] }],
+  'type-not-known': [{ programs: ROOMY, servers: [{ have: 4, needed: 3, canGo: 1, highest: 31, cpuHighest: 5.2 }] }],
+  'memory-only': [{ programs: ROOMY, servers: [{ ...TYPE, have: 4, needed: 3, canGo: 1, highest: 31 }] }],
   'too-little-history': [
     {
       programs: [

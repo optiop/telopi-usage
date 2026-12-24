@@ -1,4 +1,13 @@
-import { Cluster, Program, readAdvice, risksOf, serversThatGo, serversTooEarly, sparesOf } from './advice';
+import {
+  Cluster,
+  Program,
+  readAdvice,
+  risksOf,
+  spareServers,
+  serversTooEarly,
+  sparesOf,
+  serversMemoryOnly,
+} from './advice';
 import { Night, NIGHT, night, NIGHTS, RISKY, ROOMY } from './testdata/example';
 
 const read = (nights: Night[]) => readAdvice(night(nights), NIGHT);
@@ -84,9 +93,9 @@ describe('sparesOf', () => {
   });
 });
 
-describe('serversThatGo', () => {
-  const pool = { have: 4, needed: 3, canGo: 1, highest: 31 };
-  const go = (over: object) => serversThatGo(cluster({ servers: [{ ...pool, ...over }] })).length;
+describe('spareServers', () => {
+  const pool = { have: 4, needed: 3, canGo: 1, highest: 31, cpuHighest: 9.6 };
+  const go = (over: object) => spareServers(cluster({ servers: [{ ...pool, ...over }] })).length;
 
   it('takes only what the job stands behind', () => {
     expect(go({})).toBe(1);
@@ -100,5 +109,16 @@ describe('serversThatGo', () => {
     expect(go({ highest: 38 })).toBe(1);
     expect(go({ highest: 39 })).toBe(0);
     expect(go({ have: 2, needed: 1, highest: 2 })).toBe(0);
+    expect(go({ cpuHighest: 9.7 })).toBe(0);
+  });
+
+  it('calls no server spare where only the memory was checked', () => {
+    const only = (over: object) =>
+      serversMemoryOnly(cluster({ servers: [{ ...pool, cpuHighest: undefined, ...over }] }));
+    expect(go({ cpuHighest: undefined })).toBe(0);
+    expect(only({})).toHaveLength(1);
+    expect(only({ highest: 39 })).toEqual([]);
+    expect(only({ held: ['programs'] })).toEqual([]);
+    expect(only({ cpuHighest: 15 })).toEqual([]);
   });
 });
