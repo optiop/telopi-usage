@@ -4,9 +4,15 @@
 
 - New page **Savings and risks**: which Kubernetes servers and volumes you could
   do without, which programs may run out of memory, and what is reserved but not
-  used, from the last 28 days. Euros show only with the prices you type in, and
-  only when a whole server or volume can go (PLT-334,
-  [#18](https://github.com/optiop/telopi-usage/pull/18)).
+  used, from the last 28 days
+  ([#18](https://github.com/optiop/telopi-usage/pull/18)).
+- Euros show only with the prices you type in, and only when a whole server or
+  volume can go. Owners and admins can change the prices; everyone in the same
+  Grafana sees them.
+- The page never advises less memory than a program used at its highest. With too
+  few days of data it says "Too early to say".
+- Its numbers are worked out once a night by Telopi. A Grafana without that
+  nightly calculation has the page, but no numbers on it.
 
 ## 0.2.0 (2026-12-24)
 

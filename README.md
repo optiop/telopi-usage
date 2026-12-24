@@ -69,11 +69,10 @@ the alerting pages:
 The page **Savings and risks** (`/a/optiop-telopiusage-app/savings-and-risks`,
 `src/pages/Savings`) shows which Kubernetes servers and volumes a customer could
 do without, which programs may run out of memory, and what is reserved but not
-used (PLT-334; design: page "PLT-334 Savings and risks" in Figma).
+used.
 
 It works nothing out about the cluster itself. A nightly job in Telopi's platform
-does (optiop/gaas, `resource-advice`, ADR-0100) and stores `telopi_advice_*` in
-the tenant's own Mimir. The page reads the last night of the past 9 days through
+does, and stores `telopi_advice_*` in the tenant's own Mimir. The page reads the last night of the past 9 days through
 the Grafana's Mimir data source, so a Grafana without that job shows no numbers.
 
 - `src/savings/advice.ts`: reads one night, and decides what may be said from it.
