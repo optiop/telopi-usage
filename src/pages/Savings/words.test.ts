@@ -1,6 +1,6 @@
 import { readAdvice, risksOf, sparesOf } from '../../savings/advice';
 import { night, NIGHT, NIGHTS } from '../../savings/testdata/example';
-import { riskAdvice } from './words';
+import { riskAdvice, whyRisk } from './words';
 
 type Memory = NonNullable<Parameters<typeof night>[0][number]['programs']>[number]['memory'];
 
@@ -29,6 +29,31 @@ describe('what to set for a program at risk', () => {
 
   it('is nothing while the job gives no advice', () => {
     expect(advise([64, undefined, 128, undefined, 128])).toEqual([{}]);
+  });
+});
+
+describe('files kept in memory', () => {
+  const risks = (memory: Memory, held: string[] = []) => {
+    const advice = readAdvice(night([{ programs: [{ name: 'a', held, memory }] }]), NIGHT);
+    return risksOf(advice.clusters[0].programs).map((r) => [r.kind, whyRisk(r, advice)]);
+  };
+
+  it('do not put a program at its limit', () => {
+    expect(risks([512, 512, 512, 512, 490, 300])).toEqual([]);
+    expect(risks([512, 512, 512, 640, 500, 470])).toEqual([
+      ['at-limit', 'Used up to 470 MB of the 512 MB it may use.'],
+    ]);
+  });
+
+  it('count, and are named, where the cluster does not say how much they are', () => {
+    expect(risks([512, 512, 512, 640, 490])).toEqual([
+      ['at-limit', 'Used up to 490 MB of the 512 MB it may use, files kept for speed included.'],
+    ]);
+  });
+
+  it('change nothing for a program that ran out of memory, or uses more than it reserves', () => {
+    expect(risks([512, 512, 512, 640, 490, 300], ['killed'])[0][0]).toBe('stopped');
+    expect(risks([256, 500, 512, 512, 490, 300])).toEqual([['short', 'Used up to 490 MB.']]);
   });
 });
 

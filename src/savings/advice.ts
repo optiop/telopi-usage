@@ -28,7 +28,15 @@ export interface Program {
   held: Held[];
   /** Cores and bytes for one copy. Undefined: not set, or not known yet. */
   cpu: { now?: number; advised?: number };
-  memory: { now?: number; advised?: number; limitNow?: number; limitAdvised?: number; highest?: number };
+  memory: {
+    now?: number;
+    advised?: number;
+    limitNow?: number;
+    limitAdvised?: number;
+    highest?: number;
+    /** The highest without the files it keeps in memory for speed. Undefined when the cluster does not say, or the limit is far. */
+    unfreeable?: number;
+  };
 }
 
 export interface Servers {
@@ -184,6 +192,7 @@ export function readAdvice(samples: Sample[], at: number): Advice {
                 limit_now: 'limitNow',
                 limit_advised: 'limitAdvised',
                 highest_use: 'highest',
+                highest_unfreeable: 'unfreeable',
               } as const
             )[m.figure];
             if (to) {
@@ -224,11 +233,12 @@ export function risksOf(programs: Program[]): Risk[] {
     (Math.max(m.advised ?? 0, m.highest ?? 0) - (m.now ?? 0)) * copies;
   return programs
     .flatMap((program): Risk[] => {
-      const { now = 0, advised, limitNow, highest = 0 } = program.memory;
+      const { now = 0, advised, limitNow, highest = 0, unfreeable = highest } = program.memory;
       if (program.held.includes('killed')) {
         return [{ program, kind: 'stopped' }];
       }
-      if (limitNow && highest >= AT_LIMIT * limitNow) {
+      // Files kept in memory may fill it up to the limit: they are dropped, and nothing is stopped.
+      if (limitNow && unfreeable >= AT_LIMIT * limitNow) {
         return [{ program, kind: 'at-limit' }];
       }
       // It used more than it reserves, and not only for a moment.

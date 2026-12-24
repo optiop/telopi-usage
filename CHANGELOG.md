@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Savings and risks: a program that keeps many files in memory no longer counts as
+  "At its limit", where the cluster says how much of its memory that is. Where it
+  does not, the page says that those files are included.
+
 ## 0.3.0 (unreleased)
 
 - New page **Savings and risks**: which Kubernetes servers and volumes you could

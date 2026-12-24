@@ -15,8 +15,8 @@ interface P {
   held?: string[];
   /** now, advised */
   cpu?: [number?, number?];
-  /** MB: now, advised, limit now, limit advised, highest */
-  memory?: [number?, number?, number?, number?, number?];
+  /** MB: now, advised, limit now, limit advised, highest, highest of what cannot be freed */
+  memory?: [number?, number?, number?, number?, number?, number?];
 }
 
 interface S {
@@ -63,7 +63,7 @@ export function night(clusters: Night[], { at = NIGHT, leftOut = 0 } = {}): Samp
       };
       const put = (resource: string, figure: string, value?: number) =>
         add('telopi_advice_program', { ...labels, resource, figure }, value);
-      const [now, advised, limitNow, limitAdvised, highest] = (p.memory ?? []).map((v) => v && v * MB);
+      const [now, advised, limitNow, limitAdvised, highest, unfreeable] = (p.memory ?? []).map((v) => v && v * MB);
       put('cpu', 'request_now', p.cpu?.[0]);
       put('cpu', 'request_advised', p.cpu?.[1]);
       put('memory', 'request_now', now);
@@ -71,6 +71,7 @@ export function night(clusters: Night[], { at = NIGHT, leftOut = 0 } = {}): Samp
       put('memory', 'limit_now', limitNow);
       put('memory', 'limit_advised', limitAdvised);
       put('memory', 'highest_use', highest);
+      put('memory', 'highest_unfreeable', unfreeable);
       add('telopi_advice_program_copies', labels, p.copies ?? 1);
       add('telopi_advice_program_days', labels, p.days ?? 28);
       p.held?.forEach((reason) => add('telopi_advice_program_held', { ...labels, reason }, 1));

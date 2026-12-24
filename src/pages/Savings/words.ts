@@ -57,8 +57,12 @@ export function whyRisk({ program: { memory: m }, kind }: Risk, { windowDays }: 
   if (kind === 'stopped') {
     return `Ran out of memory in the last ${windowDays} days.`;
   }
-  const used = `Used up to ${mb(m.highest ?? 0)}`;
-  return kind === 'at-limit' ? `${used} of the ${mb(m.limitNow!)} it may use.` : `${used}.`;
+  if (kind === 'at-limit') {
+    // Never says that files are left out where the cluster did not tell.
+    const files = m.unfreeable === undefined ? ', files kept for speed included' : '';
+    return `Used up to ${mb(m.unfreeable ?? m.highest ?? 0)} of the ${mb(m.limitNow!)} it may use${files}.`;
+  }
+  return `Used up to ${mb(m.highest ?? 0)}.`;
 }
 
 /**
@@ -206,6 +210,7 @@ export function howWeWorkedItOut(advice: Advice): string[] {
     `Every number comes from the metrics your Kubernetes cluster sent to Telopi from ${period(advice)}. Euros are those numbers times the prices you typed in. Telopi does not know what you pay.`,
     `We compared what each program reserves with what it used in those ${windowDays} days, plus 15% to spare. A program that changed what it reserves counts from that day on, and gets advice after 7 days.`,
     'We never advise less memory than a program used at its highest. While a program has too few days, ran out of memory or keeps growing, we do not list it as “reserved but not used”.',
+    'Programs keep files in memory for speed. A server drops those before it stops a program. Where your cluster says how much that is, we leave it out when we compare with the limit. Where it does not, a program can look closer to its limit than it is.',
     'We count money only when a whole server or volume can go. For servers, one spare stays, and the busiest hour must still fit with 20% free.',
     'We do not see your contracts. If you pay for a server for a year, you may save nothing until it ends.',
     'Memory is counted as Kubernetes does: 1 MB here is 1 Mi there.',
