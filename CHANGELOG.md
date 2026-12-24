@@ -2,11 +2,32 @@
 
 ## 0.3.0 (unreleased)
 
-- New page **Savings and risks**: which Kubernetes servers and volumes you could
-  do without, which programs may run out of memory, and what is reserved but not
-  used, from the last 28 days. Euros show only with the prices you type in, and
-  only when a whole server or volume can go (PLT-334,
-  [#18](https://github.com/optiop/telopi-usage/pull/18)).
+- New page **Savings and risks**: which Kubernetes servers look spare, which
+  volumes no program opened, which programs may run out of memory, and what is
+  reserved but not used, from the last 28 days
+  ([#18](https://github.com/optiop/telopi-usage/pull/18)).
+- A server is called spare only when both its memory and its processor were
+  checked. Where only memory was checked, the page says that and shows no euros
+  for it. Next to a spare server stands what the page cannot see.
+- Euros show only with the prices you type in, only for a whole server or volume,
+  and as "up to". Owners and admins can change the prices; everyone in the same
+  Grafana sees them. The page does not see your contracts: with one, you save
+  only once it ends.
+- The page never advises less memory than a program used at its highest. With too
+  few days of data it says "Too early to say". Savings need 28 days without a
+  gap, so a Grafana that keeps fewer days shows risks, but no savings.
+- Files that a program keeps in memory for speed do not count towards "At its
+  limit" where the cluster says how much that is. Where it does not, the page says
+  that they are included.
+- Its numbers are worked out once a night by Telopi. A Grafana without that
+  nightly calculation has the page, but no numbers on it.
+- The Usage page says in words when no measurements arrive, and links to how to
+  send some. Before, it showed zeros and empty tables.
+- The Usage page says that data over your limit is refused and not counted
+  there, and no longer speaks of "your plan" to those who have none.
+- The Alert report gives full grades with one of the 14 days missing. Before, a
+  Grafana that keeps 14 days could say "Too early to say" for two weeks after
+  every short gap.
 
 ## 0.2.0 (2026-12-24)
 

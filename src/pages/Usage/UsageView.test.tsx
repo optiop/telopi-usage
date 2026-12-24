@@ -11,7 +11,7 @@ jest.mock('./api', () => ({
   topLabels: async () => ({ label_values_count_total: 10, label_names_count: 3, cardinality: [] }),
 }));
 
-const planLink = () => screen.getByRole('link', { name: /See what you have used of your plan/ });
+const planLink = () => screen.getByRole('link', { name: /See all you have used/ });
 
 beforeEach(() => {
   source = { uid: 'm' };
@@ -28,13 +28,29 @@ beforeEach(() => {
   });
 });
 
-it('says how the plan counts, and where the rest of the plan is', async () => {
+it('says how plans count and what is missing, without claiming that there is a plan', async () => {
   render(<UsageView />);
   expect(await screen.findByText('9,000')).toBeInTheDocument();
-  expect(screen.getByText(/It counts your highest day of the billing month, up to yesterday/)).toBeInTheDocument();
+  expect(screen.queryByText('No measurements arrive right now')).not.toBeInTheDocument();
+  expect(screen.getByText(/count your highest day of the billing month, up to yesterday/)).toBeInTheDocument();
+  expect(screen.getByText(/more than your limit, the rest is refused and not counted here/)).toBeInTheDocument();
+  expect(screen.queryByText(/your plan/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/You pay for every/)).not.toBeInTheDocument();
   expect(screen.getByText(/Logs, traces and AI units are not on this page/)).toBeInTheDocument();
   expect(planLink()).toHaveAttribute('href', 'https://telopi.com/app/usage');
+});
+
+it('says in words that nothing arrives, instead of zeros and empty tables', async () => {
+  jest.mocked(topValues).mockResolvedValue({ series_count_total: 0, labels: [] });
+  render(<UsageView />);
+  expect(await screen.findByText('No measurements arrive right now')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /See how to send data/ })).toHaveAttribute(
+    'href',
+    'https://telopi.com/app/connect'
+  );
+  expect(screen.queryByText('data streams right now')).not.toBeInTheDocument();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(planLink()).toBeInTheDocument();
 });
 
 it('keeps the link to the plan when the numbers do not load', async () => {

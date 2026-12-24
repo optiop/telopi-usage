@@ -1,7 +1,7 @@
 /**
  * What the nightly calculation stored (`telopi_advice_*`), and what may be said
  * from it (PLT-334). It decides nothing anew: how much a program should reserve
- * and how many servers can go is worked out by the job, once a night. Here is
+ * and how many servers look spare is worked out by the job, once a night. Here is
  * only what the page may show of it, and what it must not.
  */
 
@@ -28,7 +28,15 @@ export interface Program {
   held: Held[];
   /** Cores and bytes for one copy. Undefined: not set, or not known yet. */
   cpu: { now?: number; advised?: number };
-  memory: { now?: number; advised?: number; limitNow?: number; limitAdvised?: number; highest?: number };
+  memory: {
+    now?: number;
+    advised?: number;
+    limitNow?: number;
+    limitAdvised?: number;
+    highest?: number;
+    /** The highest without the files it keeps in memory for speed. Undefined when the cluster does not say, or the limit is far. */
+    unfreeable?: number;
+  };
 }
 
 export interface Servers {
@@ -47,6 +55,9 @@ export interface Servers {
   heldPrograms: number;
   memoryHave: number;
   memoryHighest: number;
+  cpuHave: number;
+  /** Cores used at the busiest moment. Undefined when the job did not check the processor: then no server is called spare. */
+  cpuHighest?: number;
 }
 
 export interface Volume {
@@ -128,6 +139,7 @@ export function readAdvice(samples: Sample[], at: number): Advice {
         heldPrograms: 0,
         memoryHave: 0,
         memoryHighest: 0,
+        cpuHave: 0,
       };
       cluster.byPool.set(key, pool);
       if (m.__name__ === 'telopi_advice_servers_held') {
@@ -140,6 +152,8 @@ export function readAdvice(samples: Sample[], at: number): Advice {
           held_programs: 'heldPrograms',
           memory_have: 'memoryHave',
           memory_highest: 'memoryHighest',
+          cpu_have: 'cpuHave',
+          cpu_highest: 'cpuHighest',
         };
         const to = figures[m.figure];
         if (to) {
@@ -184,6 +198,7 @@ export function readAdvice(samples: Sample[], at: number): Advice {
                 limit_now: 'limitNow',
                 limit_advised: 'limitAdvised',
                 highest_use: 'highest',
+                highest_unfreeable: 'unfreeable',
               } as const
             )[m.figure];
             if (to) {
@@ -224,11 +239,12 @@ export function risksOf(programs: Program[]): Risk[] {
     (Math.max(m.advised ?? 0, m.highest ?? 0) - (m.now ?? 0)) * copies;
   return programs
     .flatMap((program): Risk[] => {
-      const { now = 0, advised, limitNow, highest = 0 } = program.memory;
+      const { now = 0, advised, limitNow, highest = 0, unfreeable = highest } = program.memory;
       if (program.held.includes('killed')) {
         return [{ program, kind: 'stopped' }];
       }
-      if (limitNow && highest >= AT_LIMIT * limitNow) {
+      // Files kept in memory may fill it up to the limit: they are dropped, and nothing is stopped.
+      if (limitNow && unfreeable >= AT_LIMIT * limitNow) {
         return [{ program, kind: 'at-limit' }];
       }
       // It used more than it reserves, and not only for a moment.
@@ -289,17 +305,31 @@ export function sparesOf(programs: Program[]): Spare[] {
 }
 
 /** Whether the servers that stay hold the busiest hour with 20% free. The job keeps this rule; a page about money checks it again. */
-function fits(s: Servers): boolean {
+function memoryFits(s: Servers): boolean {
   const stay = s.have - s.canGo;
-  return stay >= 2 && s.have > 0 && s.memoryHave > 0 && s.memoryHighest <= 0.8 * (s.memoryHave / s.have) * stay + 1;
+  return (
+    s.held.length === 0 &&
+    s.canGo > 0 &&
+    stay >= 2 &&
+    s.memoryHave > 0 &&
+    s.memoryHighest <= 0.8 * (s.memoryHave / s.have) * stay + 1
+  );
 }
 
-/** Servers that can go for sure. */
-export function serversThatGo(cluster: Cluster): Servers[] {
-  return cluster.servers.filter((s) => s.held.length === 0 && s.canGo > 0 && fits(s));
+/** Servers that look spare: memory and processor were both checked. Only these get a price. */
+export function spareServers(cluster: Cluster): Servers[] {
+  return cluster.servers.filter(
+    (s) =>
+      memoryFits(s) && s.cpuHighest !== undefined && s.cpuHighest <= 0.8 * (s.cpuHave / s.have) * (s.have - s.canGo)
+  );
 }
 
-/** Servers of which the job cannot say yet whether one can go. */
+/** Servers of which only the memory was checked. The page says that, and never that one is spare. */
+export function serversMemoryOnly(cluster: Cluster): Servers[] {
+  return cluster.servers.filter((s) => memoryFits(s) && s.cpuHighest === undefined);
+}
+
+/** Servers of which the job cannot say yet whether one is spare. */
 export function serversTooEarly(cluster: Cluster): Servers[] {
   return cluster.servers.filter((s) => s.held.length > 0);
 }

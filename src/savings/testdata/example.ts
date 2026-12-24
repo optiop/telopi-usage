@@ -15,8 +15,8 @@ interface P {
   held?: string[];
   /** now, advised */
   cpu?: [number?, number?];
-  /** MB: now, advised, limit now, limit advised, highest */
-  memory?: [number?, number?, number?, number?, number?];
+  /** MB: now, advised, limit now, limit advised, highest, highest of what cannot be freed */
+  memory?: [number?, number?, number?, number?, number?, number?];
 }
 
 interface S {
@@ -31,6 +31,8 @@ interface S {
   heldPrograms?: number;
   /** GB used at the busiest hour. */
   highest?: number;
+  /** Cores used at the busiest moment; left out by a job that checks memory only. */
+  cpuHighest?: number;
 }
 
 export interface Night {
@@ -63,7 +65,7 @@ export function night(clusters: Night[], { at = NIGHT, leftOut = 0 } = {}): Samp
       };
       const put = (resource: string, figure: string, value?: number) =>
         add('telopi_advice_program', { ...labels, resource, figure }, value);
-      const [now, advised, limitNow, limitAdvised, highest] = (p.memory ?? []).map((v) => v && v * MB);
+      const [now, advised, limitNow, limitAdvised, highest, unfreeable] = (p.memory ?? []).map((v) => v && v * MB);
       put('cpu', 'request_now', p.cpu?.[0]);
       put('cpu', 'request_advised', p.cpu?.[1]);
       put('memory', 'request_now', now);
@@ -71,6 +73,7 @@ export function night(clusters: Night[], { at = NIGHT, leftOut = 0 } = {}): Samp
       put('memory', 'limit_now', limitNow);
       put('memory', 'limit_advised', limitAdvised);
       put('memory', 'highest_use', highest);
+      put('memory', 'highest_unfreeable', unfreeable);
       add('telopi_advice_program_copies', labels, p.copies ?? 1);
       add('telopi_advice_program_days', labels, p.days ?? 28);
       p.held?.forEach((reason) => add('telopi_advice_program_held', { ...labels, reason }, 1));
@@ -91,6 +94,8 @@ export function night(clusters: Night[], { at = NIGHT, leftOut = 0 } = {}): Samp
         held_programs: s.heldPrograms ?? 0,
         memory_have: s.have * gib * GB,
         memory_highest: (s.highest ?? 20) * GB,
+        cpu_have: s.have * (s.cores ?? 4),
+        cpu_highest: s.cpuHighest,
       };
       Object.entries(figures).forEach(([figure, v]) => add('telopi_advice_servers', { ...labels, figure }, v));
       s.held?.forEach((reason) => add('telopi_advice_servers_held', { ...labels, reason }, 1));
@@ -132,14 +137,15 @@ export const NIGHTS: Record<string, Night[]> = {
   'a-server-can-go': [
     {
       programs: [...RISKY.slice(1), ...ROOMY],
-      servers: [{ ...TYPE, have: 4, needed: 3, canGo: 1, highest: 31 }],
+      servers: [{ ...TYPE, have: 4, needed: 3, canGo: 1, highest: 31, cpuHighest: 5.2 }],
       volumes: [
         ['old-orders-db', 100, 'gp3'],
         ['test-import', 50, 'gp3'],
       ],
     },
   ],
-  'type-not-known': [{ programs: ROOMY, servers: [{ have: 4, needed: 3, canGo: 1, highest: 31 }] }],
+  'type-not-known': [{ programs: ROOMY, servers: [{ have: 4, needed: 3, canGo: 1, highest: 31, cpuHighest: 5.2 }] }],
+  'memory-only': [{ programs: ROOMY, servers: [{ ...TYPE, have: 4, needed: 3, canGo: 1, highest: 31 }] }],
   'too-little-history': [
     {
       programs: [
@@ -148,6 +154,16 @@ export const NIGHTS: Record<string, Night[]> = {
         { name: 'new', days: 2, held: ['few_data'], cpu: [0.1], memory: [64, undefined, 128, undefined, 40] },
       ],
       servers: [{ ...TYPE, have: 3, needed: 2, canGo: 1, held: ['few_data', 'programs'], heldPrograms: 5 }],
+    },
+  ],
+  // Fourteen days are all this Grafana keeps, so the servers and most advice stay held for good.
+  'fourteen-days-kept': [
+    {
+      programs: [
+        { name: 'checkout', days: 13.9, held: ['few_data'], cpu: [0.2, 0.2], memory: [256, 576, 1024, 1280, 700] },
+        { name: 'reports', days: 13.9, held: ['few_data'], cpu: [1, 0.05], memory: [2048, 256, 2048, 2048, 200] },
+      ],
+      servers: [{ ...TYPE, have: 4, needed: 3, canGo: 1, held: ['few_data', 'programs'], heldPrograms: 2 }],
     },
   ],
   'nothing-to-fix': [

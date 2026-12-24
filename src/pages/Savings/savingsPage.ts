@@ -8,7 +8,7 @@ const makePage = (routePath: string) =>
     title: 'Savings and risks',
     url: prefixRoute(ROUTES.Savings),
     routePath,
-    subTitle: 'Which Kubernetes servers you could do without, and which programs may run out of memory.',
+    subTitle: 'Which Kubernetes servers look spare, and which programs may run out of memory.',
     getScene: () =>
       new EmbeddedScene({
         body: new SceneFlexLayout({

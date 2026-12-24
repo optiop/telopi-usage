@@ -12,7 +12,8 @@ import {
   Risk,
   risksOf,
   Servers,
-  serversThatGo,
+  serversMemoryOnly,
+  spareServers,
   Spare,
   sparesOf,
 } from '../../savings/advice';
@@ -36,10 +37,16 @@ import {
   riskAdvice,
   savingCard,
   serverFacts,
+  serversTitle,
+  spareKept,
+  AUTOSCALER,
+  NOT_CHECKED,
+  NOT_LOOKED_AT,
   size,
   where,
   whyRisk,
   whySpare,
+  WHEN_NUMBERS_COME,
   workedOut,
 } from './words';
 
@@ -229,7 +236,7 @@ function Spares({ spares, cluster, advice }: { spares: Spare[]; cluster: Cluster
   return (
     <ProgramList
       title="Reserved but not used"
-      intro={`Changing these makes room for other programs. It does not lower your bill today. Per copy. Kubernetes metrics, ${period(advice)}.`}
+      intro={`Changing these makes room for other programs. It does not lower your bill today. ${spares.some((x) => x.resource === 'cpu') ? `${AUTOSCALER} ` : ''}Per copy. Kubernetes metrics, ${period(advice)}.`}
       rows={spares.map((spare) => {
         const show = spare.resource === 'cpu' ? cores : mb;
         return (
@@ -249,9 +256,9 @@ function Spares({ spares, cluster, advice }: { spares: Spare[]; cluster: Cluster
   );
 }
 
-function ServersCanGo({ servers, advice, lower }: { servers: Servers; advice: Advice; lower: boolean }) {
+function SpareServers({ servers, advice, lower }: { servers: Servers; advice: Advice; lower: boolean }) {
   const s = useStyles2(getStyles);
-  const title = `${count(servers.canGo, 'server')} can go`;
+  const title = serversTitle(servers);
   return (
     <Box label={title}>
       <Title title={title}>
@@ -267,8 +274,14 @@ function ServersCanGo({ servers, advice, lower }: { servers: Servers; advice: Ad
         ))}
       </dl>
       <div className={cx(s.foot, s.muted)}>
-        {lower && 'First set what your programs reserve as listed below. '}
-        Move the programs off one server and wait a day. Remove it only if every program still runs.
+        {servers.cpuHighest === undefined ? (
+          'So we cannot say whether one is spare.'
+        ) : (
+          <>
+            {spareKept(servers)} {lower && 'First set what your programs reserve as listed below. '}
+            Move the programs off one server and wait a day. Remove it only if every program still runs. {NOT_CHECKED}
+          </>
+        )}
       </div>
     </Box>
   );
@@ -277,10 +290,11 @@ function ServersCanGo({ servers, advice, lower }: { servers: Servers; advice: Ad
 function Volumes({ cluster, prices, advice }: { cluster: Cluster; prices: Prices; advice: Advice }) {
   const s = useStyles2(getStyles);
   return (
-    <Box label="Volumes nobody uses">
-      <Title title="Volumes nobody uses">
-        No program opened them in {advice.windowDays} days. Look inside before you delete one: it cannot be undone.
-        Kubernetes metrics, {period(advice)}.
+    <Box label="Volumes no program opened">
+      <Title title="Volumes no program opened">
+        Not in {advice.windowDays} days. A program that is switched off or runs rarely may still need one. Look inside
+        before you delete it: it cannot be undone. Some disks stay, and cost money, until you delete them at your
+        provider too. Kubernetes metrics, {period(advice)}.
       </Title>
       <ul className={s.list}>
         {cluster.volumes.map((v) => {
@@ -304,8 +318,12 @@ function Volumes({ cluster, prices, advice }: { cluster: Cluster; prices: Prices
 
 function about({ servers, volumes, amount }: PriceLine): string {
   return servers
-    ? [servers.region ?? 'region not known', size(servers), `${count(amount, 'server')} can go`].join(', ')
-    : `${count(volumes!.length, 'volume')} nobody uses, ${gb(amount * 2 ** 30)}`;
+    ? [
+        servers.region ?? 'region not known',
+        size(servers),
+        `${count(amount, 'server')} ${amount === 1 ? 'looks' : 'look'} spare`,
+      ].join(', ')
+    : `${count(volumes!.length, 'volume')} no program opened, ${gb(amount * 2 ** 30)}`;
 }
 
 const asTyped = (price?: number) => (price === undefined ? '' : String(price));
@@ -436,7 +454,7 @@ function How({ advice }: { advice: Advice }) {
   );
 }
 
-/** Said whenever a type is missing, also when no server can go: it is why no price is asked for. */
+/** Said whenever a type is missing, also when no server looks spare: it is why no price is asked for. */
 function TypeNotKnown({ servers }: { servers: Servers[] }) {
   if (servers.length === 0) {
     return null;
@@ -462,13 +480,15 @@ export interface ReportProps {
 }
 
 /** The page once there is a night to show. */
-export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, onSave }: ReportProps) {
+export function SavingsReport({ advice: all, prices, pricesFailed, now, mayChange, onSave }: ReportProps) {
   const s = useStyles2(getStyles);
   const [chosen, setChosen] = useState<string>();
   const [atFirst] = useState(prices);
   const pricesRef = useRef<HTMLDivElement>(null);
   const picker = useId();
-  const cluster = advice.clusters.find((c) => c.name === chosen) ?? advice.clusters[0];
+  const cluster = all.clusters.find((c) => c.name === chosen) ?? all.clusters[0];
+  // Of the one shown only: another may have sent every day.
+  const advice: Advice = { ...all, clusters: [cluster] };
 
   const risks = risksOf(cluster.programs);
   const spares = sparesOf(cluster.programs);
@@ -500,10 +520,10 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
     <div className={s.page}>
       <div className={s.top}>
         <div className={s.muted}>
-          {cluster.name && advice.clusters.length === 1 && `Environment ${cluster.name}. `}
+          {cluster.name && all.clusters.length === 1 && `Environment ${cluster.name}. `}
           From the metrics of {period(advice)}, worked out on {workedOut(advice)}.
         </div>
-        {advice.clusters.length > 1 && (
+        {all.clusters.length > 1 && (
           <div className={s.picker}>
             <label htmlFor={picker} className={s.muted}>
               Environment
@@ -511,7 +531,7 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
             <Combobox
               id={picker}
               width={28}
-              options={advice.clusters.map((c) => ({ value: c.name, label: c.name || 'Without a name' }))}
+              options={all.clusters.map((c) => ({ value: c.name, label: c.name || 'Without a name' }))}
               value={cluster.name}
               onChange={({ value }) => setChosen(value)}
             />
@@ -520,11 +540,11 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
       </div>
       {isLate(advice, now) && (
         <Message icon="clock-nine" title={`These numbers are from ${longDay(advice.at)}`}>
-          Last night’s calculation did not finish. We try again tonight.
+          There are no newer ones yet. They are worked out at night, from the Kubernetes metrics you send.
         </Message>
       )}
       <div className={s.numbers}>
-        <NumberCard label="You can save now" big={card.big} from={card.priced ? `${from}, and your prices` : from}>
+        <NumberCard label="You could save" big={card.big} from={card.priced ? `${from}, and your prices` : from}>
           {card.text}
           {card.askPrices && (
             <div className={s.action}>
@@ -548,9 +568,9 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
           big={risks.length === 0 && judged === 0 ? 'Too early to say' : count(risks.length, 'program')}
           from={from}
         >
-          {risks.length > 0 ? 'They may run out of memory.' : judged > 0 && 'None is short of memory.'}
+          {risks.length > 0 ? 'They may run out of memory.' : judged > 0 && 'None we checked is short of memory.'}
           {advice.leftOut > 0 &&
-            ` ${count(advice.leftOut, 'more program')} ${advice.leftOut === 1 ? 'is' : 'are'} not checked${advice.clusters.length > 1 ? ', in all environments together' : ' here'}.`}
+            ` ${count(advice.leftOut, 'more program')} ${advice.leftOut === 1 ? 'is' : 'are'} not checked${all.clusters.length > 1 ? ', in all environments together' : ' here'}.`}
           {early > 0 && ` ${count(early, 'program')} ${early === 1 ? 'has' : 'have'} less than 7 days of data.`}
         </NumberCard>
         <NumberCard label="Reserved, not used" big={free ?? (settled > 0 ? 'Nothing' : 'Too early to say')} from={from}>
@@ -570,8 +590,8 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
         </Message>
       )}
       {formOnTop && form}
-      {serversThatGo(cluster).map((x) => (
-        <ServersCanGo
+      {[...spareServers(cluster), ...serversMemoryOnly(cluster)].map((x) => (
+        <SpareServers
           key={JSON.stringify([x.type, x.region, x.cores, x.memoryGib])}
           servers={x}
           advice={advice}
@@ -583,14 +603,11 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
         <Risks key={`risks ${cluster.name}`} risks={risks} cluster={cluster} advice={advice} />
       ) : (
         judged > 0 && (
-          <Message
-            icon="check"
-            tone="good"
-            title={advice.leftOut > 0 ? 'No program we checked is short of memory' : 'No program is short of memory'}
-          >
+          <Message icon="check" tone="good" title="No program we checked is short of memory">
             {early > 0
               ? `That is ${count(judged, 'program')}. For ${early} more it is too early to say.`
-              : `Each stayed within what it reserves today at least 95% of the time, and none ran out of memory with it or came close to its limit. Kubernetes metrics, ${period(advice)}.`}
+              : `Each stayed within what it reserves today at least 95% of the time, and none ran out of memory with it or came close to its limit. Kubernetes metrics, ${period(advice)}.`}{' '}
+            {NOT_LOOKED_AT}
           </Message>
         )
       )}
@@ -685,14 +702,14 @@ export function SavingsView() {
   if (loaded.state === 'no-kubernetes') {
     return (
       <Message icon="plug" title="No Kubernetes cluster sends data yet" action={connect}>
-        Connect one, and the first risks show after 7 days. Savings need 28 days.
+        Connect one first. {WHEN_NUMBERS_COME}
       </Message>
     );
   }
   if (loaded.state === 'not-yet' || loaded.advice.clusters.length === 0) {
     return (
-      <Message icon="clock-nine" title="Your first numbers are not ready yet">
-        We work them out every night. The first risks show after 7 days of data. Savings need 28 days.
+      <Message icon="clock-nine" title="There are no numbers here yet">
+        {WHEN_NUMBERS_COME}
       </Message>
     );
   }

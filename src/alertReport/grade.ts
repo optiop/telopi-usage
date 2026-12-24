@@ -130,7 +130,8 @@ function pick(alert: AlertInput, e: Evidence, period: Period): Grade {
   if (e.occasions >= RULES.noisyOccasions && e.days >= RULES.differentDays) {
     return 'too-noisy';
   }
-  if (period.historyDays < RULES.enoughHistoryDays) {
+  // A day may be missing: a Grafana that keeps 14 days never gets back the hours of a gap, and would wait for ever.
+  if (period.historyDays < RULES.enoughHistoryDays - 1) {
     return 'too-early';
   }
   return e.fired > 0 ? 'healthy' : 'quiet';
