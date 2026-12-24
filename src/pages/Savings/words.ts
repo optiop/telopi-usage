@@ -174,7 +174,8 @@ export function savingCard({ cluster, saving, risks, advice, price }: CardProps)
         early.reduce((n, s) => n + s.have, 0),
         'server'
       )} it is too early to say.`,
-    serversMemoryOnly(cluster).length > 0 && 'For other servers we checked memory, but not the processor.',
+    serversMemoryOnly(cluster).length > 0 &&
+      `For ${saving.servers > 0 ? 'other' : 'your'} servers we checked memory, but not the processor.`,
   ].filter(Boolean);
 
   if (!saving.priced) {

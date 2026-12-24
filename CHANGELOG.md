@@ -1,31 +1,24 @@
 # Changelog
 
-## Unreleased
-
-- Savings and risks: a program that keeps many files in memory no longer counts as
-  "At its limit", where the cluster says how much of its memory that is. Where it
-  does not, the page says that those files are included.
-- Savings and risks: the page no longer says that a server "can go". It says that
-  one looks spare, and only when its processor was checked as well as its memory.
-  Where only memory was checked it says that, and counts no euros. Next to it
-  stands what the page cannot see.
-- Savings and risks: euros are "up to". Volumes are those "no program opened", as
-  one that is switched off may still need them. It also says that jobs are not
-  checked, and that a lower CPU number can start more copies of a program.
-
 ## 0.3.0 (unreleased)
 
-- New page **Savings and risks**: which Kubernetes servers and volumes you could
-  do without, which programs may run out of memory, and what is reserved but not
-  used, from the last 28 days
+- New page **Savings and risks**: which Kubernetes servers look spare, which
+  volumes no program opened, which programs may run out of memory, and what is
+  reserved but not used, from the last 28 days
   ([#18](https://github.com/optiop/telopi-usage/pull/18)).
-- Euros show only with the prices you type in, and only when a whole server or
-  volume can go. Owners and admins can change the prices; everyone in the same
+- A server is called spare only when both its memory and its processor were
+  checked. Where only memory was checked, the page says that and shows no euros
+  for it. Next to a spare server stands what the page cannot see.
+- Euros show only with the prices you type in, only for a whole server or volume,
+  and as "up to". Owners and admins can change the prices; everyone in the same
   Grafana sees them. The page does not see your contracts: with one, you save
   only once it ends.
 - The page never advises less memory than a program used at its highest. With too
   few days of data it says "Too early to say". Savings need 28 days without a
   gap, so a Grafana that keeps fewer days shows risks, but no savings.
+- Files that a program keeps in memory for speed do not count towards "At its
+  limit" where the cluster says how much that is. Where it does not, the page says
+  that they are included.
 - Its numbers are worked out once a night by Telopi. A Grafana without that
   nightly calculation has the page, but no numbers on it.
 - The Usage page says in words when no measurements arrive, and links to how to

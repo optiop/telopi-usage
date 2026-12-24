@@ -251,6 +251,16 @@ it('says of servers whose processor was not checked only what was checked', asyn
   expect(screen.queryByText(/€\d|can go|looks? spare|Remove it/)).not.toBeInTheDocument();
 });
 
+it('still counts a volume where the processor was not checked, and no server', async () => {
+  const [only] = NIGHTS['memory-only'];
+  const found = readAdvice(night([{ ...only, volumes: [['old', 100, 'gp3']] }]), NIGHT);
+  await show({ state: 'advice', advice: found }, PRICED);
+  expect(card('You could save').getByText('Up to €9 a month')).toBeInTheDocument();
+  expect(
+    card('You could save').getByText(/For your servers we checked memory, but not the processor/)
+  ).toBeInTheDocument();
+});
+
 it('names next to a spare server what it cannot see, and never says that it can go', async () => {
   await show('a-server-can-go', PRICED);
   const box = card('1 server looks spare');
