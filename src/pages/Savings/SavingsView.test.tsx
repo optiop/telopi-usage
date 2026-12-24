@@ -203,11 +203,17 @@ it('says when last night is missing', async () => {
 
 it.each<[Loaded | Error, string]>([
   [{ state: 'no-kubernetes' }, 'No Kubernetes cluster sends data yet'],
-  [{ state: 'not-yet' }, 'Your first numbers are not ready yet'],
+  [{ state: 'not-yet' }, 'There are no numbers here yet'],
   [new Error('no'), 'We could not load this page'],
 ])('has an answer without numbers, %#', async (loaded, title) => {
   await show(loaded);
   expect(screen.getByText(title)).toBeInTheDocument();
+});
+
+it('promises no numbers for tomorrow, as the nightly calculation can be off', async () => {
+  await show({ state: 'not-yet' });
+  expect(screen.getByText(/once this is switched on for your Grafana/)).toBeInTheDocument();
+  expect(screen.queryByText(/every night|tonight|tomorrow/i)).not.toBeInTheDocument();
 });
 
 it('explains how it was worked out', async () => {

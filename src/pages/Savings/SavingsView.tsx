@@ -691,8 +691,9 @@ export function SavingsView() {
   }
   if (loaded.state === 'not-yet' || loaded.advice.clusters.length === 0) {
     return (
-      <Message icon="clock-nine" title="Your first numbers are not ready yet">
-        We work them out every night. The first risks show after 7 days of data. Savings need 28 days.
+      <Message icon="clock-nine" title="There are no numbers here yet">
+        Telopi works them out at night, once this is switched on for your Grafana. The first risks need 7 days of data,
+        savings 28 days.
       </Message>
     );
   }
