@@ -40,6 +40,7 @@ import {
   where,
   whyRisk,
   whySpare,
+  WHEN_NUMBERS_COME,
   workedOut,
 } from './words';
 
@@ -462,13 +463,15 @@ export interface ReportProps {
 }
 
 /** The page once there is a night to show. */
-export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, onSave }: ReportProps) {
+export function SavingsReport({ advice: all, prices, pricesFailed, now, mayChange, onSave }: ReportProps) {
   const s = useStyles2(getStyles);
   const [chosen, setChosen] = useState<string>();
   const [atFirst] = useState(prices);
   const pricesRef = useRef<HTMLDivElement>(null);
   const picker = useId();
-  const cluster = advice.clusters.find((c) => c.name === chosen) ?? advice.clusters[0];
+  const cluster = all.clusters.find((c) => c.name === chosen) ?? all.clusters[0];
+  // Of the one shown only: another may have sent every day.
+  const advice: Advice = { ...all, clusters: [cluster] };
 
   const risks = risksOf(cluster.programs);
   const spares = sparesOf(cluster.programs);
@@ -500,10 +503,10 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
     <div className={s.page}>
       <div className={s.top}>
         <div className={s.muted}>
-          {cluster.name && advice.clusters.length === 1 && `Environment ${cluster.name}. `}
+          {cluster.name && all.clusters.length === 1 && `Environment ${cluster.name}. `}
           From the metrics of {period(advice)}, worked out on {workedOut(advice)}.
         </div>
-        {advice.clusters.length > 1 && (
+        {all.clusters.length > 1 && (
           <div className={s.picker}>
             <label htmlFor={picker} className={s.muted}>
               Environment
@@ -511,7 +514,7 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
             <Combobox
               id={picker}
               width={28}
-              options={advice.clusters.map((c) => ({ value: c.name, label: c.name || 'Without a name' }))}
+              options={all.clusters.map((c) => ({ value: c.name, label: c.name || 'Without a name' }))}
               value={cluster.name}
               onChange={({ value }) => setChosen(value)}
             />
@@ -520,11 +523,11 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
       </div>
       {isLate(advice, now) && (
         <Message icon="clock-nine" title={`These numbers are from ${longDay(advice.at)}`}>
-          Last night’s calculation did not finish. We try again tonight.
+          There are no newer ones yet. They are worked out at night, from the Kubernetes metrics you send.
         </Message>
       )}
       <div className={s.numbers}>
-        <NumberCard label="You can save now" big={card.big} from={card.priced ? `${from}, and your prices` : from}>
+        <NumberCard label="You could save" big={card.big} from={card.priced ? `${from}, and your prices` : from}>
           {card.text}
           {card.askPrices && (
             <div className={s.action}>
@@ -550,7 +553,7 @@ export function SavingsReport({ advice, prices, pricesFailed, now, mayChange, on
         >
           {risks.length > 0 ? 'They may run out of memory.' : judged > 0 && 'None is short of memory.'}
           {advice.leftOut > 0 &&
-            ` ${count(advice.leftOut, 'more program')} ${advice.leftOut === 1 ? 'is' : 'are'} not checked${advice.clusters.length > 1 ? ', in all environments together' : ' here'}.`}
+            ` ${count(advice.leftOut, 'more program')} ${advice.leftOut === 1 ? 'is' : 'are'} not checked${all.clusters.length > 1 ? ', in all environments together' : ' here'}.`}
           {early > 0 && ` ${count(early, 'program')} ${early === 1 ? 'has' : 'have'} less than 7 days of data.`}
         </NumberCard>
         <NumberCard label="Reserved, not used" big={free ?? (settled > 0 ? 'Nothing' : 'Too early to say')} from={from}>
@@ -685,15 +688,14 @@ export function SavingsView() {
   if (loaded.state === 'no-kubernetes') {
     return (
       <Message icon="plug" title="No Kubernetes cluster sends data yet" action={connect}>
-        Connect one, and the first risks show after 7 days. Savings need 28 days.
+        Connect one first. {WHEN_NUMBERS_COME}
       </Message>
     );
   }
   if (loaded.state === 'not-yet' || loaded.advice.clusters.length === 0) {
     return (
       <Message icon="clock-nine" title="There are no numbers here yet">
-        Telopi works them out at night, once this is switched on for your Grafana. The first risks need 7 days of data,
-        savings 28 days.
+        {WHEN_NUMBERS_COME}
       </Message>
     );
   }

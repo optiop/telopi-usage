@@ -30,9 +30,9 @@ describe('an alert that never fired', () => {
     expect(grade({ data: 'missing' })).toBe('cannot-fire');
     expect(grade({ data: 'missing', inUse: false })).toBe('not-in-use');
   });
-  it('is too early to judge with less than 14 days of history', () => {
-    expect(grade({}, { now, historyDays: 13.9 })).toBe('too-early');
-    expect(grade({}, { now, historyDays: 14 })).toBe('quiet');
+  it('is too early to judge with less than 14 days of history, of which one may be missing', () => {
+    expect(grade({}, { now, historyDays: 12.9 })).toBe('too-early');
+    expect(grade({}, { now, historyDays: 13 })).toBe('quiet');
     expect(grade({ data: 'missing' }, { now, historyDays: 2 })).toBe('cannot-fire');
   });
   it('says so when nothing records it', () => {

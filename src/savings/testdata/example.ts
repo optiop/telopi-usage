@@ -150,6 +150,16 @@ export const NIGHTS: Record<string, Night[]> = {
       servers: [{ ...TYPE, have: 3, needed: 2, canGo: 1, held: ['few_data', 'programs'], heldPrograms: 5 }],
     },
   ],
+  // Fourteen days are all this Grafana keeps, so the servers and most advice stay held for good.
+  'fourteen-days-kept': [
+    {
+      programs: [
+        { name: 'checkout', days: 13.9, held: ['few_data'], cpu: [0.2, 0.2], memory: [256, 576, 1024, 1280, 700] },
+        { name: 'reports', days: 13.9, held: ['few_data'], cpu: [1, 0.05], memory: [2048, 256, 2048, 2048, 200] },
+      ],
+      servers: [{ ...TYPE, have: 4, needed: 3, canGo: 1, held: ['few_data', 'programs'], heldPrograms: 2 }],
+    },
+  ],
   'nothing-to-fix': [
     {
       programs: [{ name: 'gateway', cpu: [0.2, 0.2], memory: [256, 256, 512, 512, 220] }],

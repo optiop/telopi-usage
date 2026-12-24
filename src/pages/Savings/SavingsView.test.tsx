@@ -51,10 +51,8 @@ afterEach(() => jest.restoreAllMocks());
 
 it('says €0 and what to fix first', async () => {
   await show('nothing-to-save');
-  expect(card('You can save now').getByText('€0 a month')).toBeInTheDocument();
-  expect(
-    card('You can save now').getByText(/You need all 3 servers. Fix the programs below first./)
-  ).toBeInTheDocument();
+  expect(card('You could save').getByText('€0 a month')).toBeInTheDocument();
+  expect(card('You could save').getByText(/You need all 3 servers. Fix the programs below first./)).toBeInTheDocument();
   expect(card('At risk').getByText('7 programs')).toBeInTheDocument();
   const list = card('Fix these first: they could run out of memory');
   expect(list.getAllByRole('listitem')).toHaveLength(5);
@@ -70,13 +68,13 @@ it('says where every number comes from, and for which days', async () => {
       expect(region).toHaveTextContent('Kubernetes metrics, 25 November to 23 December');
     }
   }
-  expect(card('You can save now').getByText(/, and your prices$/)).toBeInTheDocument();
+  expect(card('You could save').getByText(/, and your prices$/)).toBeInTheDocument();
 });
 
 it('counts euros only with the typed prices', async () => {
   await show('a-server-can-go');
-  expect(card('You can save now').getByText('1 server, 2 volumes')).toBeInTheDocument();
-  expect(card('You can save now').queryByText(/€/)).not.toBeInTheDocument();
+  expect(card('You could save').getByText('1 server, 2 volumes')).toBeInTheDocument();
+  expect(card('You could save').queryByText(/€/)).not.toBeInTheDocument();
   expect(screen.getAllByText('No price yet')).toHaveLength(2);
 
   jest.mocked(savePrices).mockResolvedValue(PRICED);
@@ -86,6 +84,7 @@ it('counts euros only with the typed prices', async () => {
   expect(await screen.findByText('€153 a month')).toBeInTheDocument();
   expect(savePrices).toHaveBeenCalledWith(PRICED.euros, 'Tom Berger');
   expect(screen.getByText(/1 of your 4 servers can go: €140. 2 volumes nobody uses: €13./)).toBeInTheDocument();
+  expect(screen.getByText(/If you have a contract, only once it ends/)).toBeInTheDocument();
   expect(screen.getByText('Saved.')).toBeInTheDocument();
 });
 
@@ -117,7 +116,7 @@ it('lets only admins change the prices', async () => {
 it('does not ask those for prices who cannot type them in', async () => {
   mockUser.orgRole = 'Viewer';
   await show('a-server-can-go');
-  expect(card('You can save now').getByText('There is no price to show yet.')).toBeInTheDocument();
+  expect(card('You could save').getByText('There is no price to show yet.')).toBeInTheDocument();
   expect(screen.queryByText(/Type in what you pay/)).not.toBeInTheDocument();
 });
 
@@ -149,10 +148,8 @@ it('shows no euros when the prices could not be read', async () => {
 
 it('shows no price for servers whose type is missing, and says so', async () => {
   await show('type-not-known', { euros: { 'server//': 99 } });
-  expect(card('You can save now').getByText('1 server')).toBeInTheDocument();
-  expect(
-    card('You can save now').getByText(/1 server without a price, as we do not know its type/)
-  ).toBeInTheDocument();
+  expect(card('You could save').getByText('1 server')).toBeInTheDocument();
+  expect(card('You could save').getByText(/1 server without a price, as we do not know its type/)).toBeInTheDocument();
   expect(screen.getByText('We do not know the type of your servers')).toBeInTheDocument();
   expect(screen.queryByText(/€\d/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /your prices/ })).not.toBeInTheDocument();
@@ -160,13 +157,31 @@ it('shows no price for servers whose type is missing, and says so', async () => 
 
 it('promises nothing from too little history, but warns', async () => {
   await show('too-little-history', PRICED);
-  expect(card('You can save now').getByText('Too early to say')).toBeInTheDocument();
+  expect(card('You could save').getByText('Too early to say')).toBeInTheDocument();
   // One held program with three copies is one program.
-  expect(card('You can save now').getByText(/Of 3 programs we cannot say yet/)).toBeInTheDocument();
+  expect(card('You could save').getByText(/Of 3 programs we cannot say yet/)).toBeInTheDocument();
   expect(card('At risk').getByText('1 program')).toBeInTheDocument();
   expect(card('Reserved, not used').getByText('Too early to say')).toBeInTheDocument();
   expect(screen.getByText(/Numbers from the last 9 days/)).toBeInTheDocument();
   expect(screen.queryByText(/€\d|can go/)).not.toBeInTheDocument();
+});
+
+it('promises no saving where only fourteen days are kept, and does not say that all 28 were read', async () => {
+  await show('fourteen-days-kept', PRICED);
+  expect(card('You could save').getByText('Too early to say')).toBeInTheDocument();
+  expect(card('You could save').getByText(/keeps fewer days does not get there/)).toBeInTheDocument();
+  expect(screen.getByText(/25 November to 23 December, with days missing, worked out on/)).toBeInTheDocument();
+  expect(screen.getByText(/Numbers from the last 13 days/)).toBeInTheDocument();
+  expect(card('At risk').getByText('1 program')).toBeInTheDocument();
+  expect(screen.queryByText(/€\d|can go|your plan/i)).not.toBeInTheDocument();
+});
+
+it('says that days are missing only of the cluster it shows', async () => {
+  const [short] = NIGHTS['fourteen-days-kept'];
+  const [whole] = NIGHTS['nothing-to-save'];
+  const both = readAdvice(night([whole, { ...short, cluster: 'staging' }]), NIGHT);
+  await show({ state: 'advice', advice: both });
+  expect(screen.queryByText(/with days missing/)).not.toBeInTheDocument();
 });
 
 it('says why it is too early when only an unlisted young pod holds the servers back', async () => {
@@ -181,7 +196,7 @@ it('says when nothing is short of memory, with one server', async () => {
   expect(screen.getByText('No program is short of memory')).toBeInTheDocument();
   // Not that each reserves its highest use: a short peak above it is no risk.
   expect(screen.getByText(/Each stayed within what it reserves today at least 95% of the time/)).toBeInTheDocument();
-  expect(card('You can save now').getByText(/You need your only server/)).toBeInTheDocument();
+  expect(card('You could save').getByText(/You need your only server/)).toBeInTheDocument();
 });
 
 it('offers a choice only between several clusters', async () => {
@@ -199,6 +214,8 @@ it('says when last night is missing', async () => {
   jest.spyOn(Date, 'now').mockReturnValue((NIGHT + 40 * 3600) * 1000);
   await show('nothing-to-save');
   expect(screen.getByText('These numbers are from 23 December')).toBeInTheDocument();
+  // It can also be that the calculation is off, or that nothing is sent any more.
+  expect(screen.queryByText(/tonight|did not finish/)).not.toBeInTheDocument();
 });
 
 it.each<[Loaded | Error, string]>([
@@ -210,9 +227,10 @@ it.each<[Loaded | Error, string]>([
   expect(screen.getByText(title)).toBeInTheDocument();
 });
 
-it('promises no numbers for tomorrow, as the nightly calculation can be off', async () => {
-  await show({ state: 'not-yet' });
+it.each(['not-yet', 'no-kubernetes'] as const)('promises no numbers by a day, %s', async (state) => {
+  await show({ state });
   expect(screen.getByText(/once this is switched on for your Grafana/)).toBeInTheDocument();
+  expect(screen.getByText(/a Grafana that keeps fewer days shows none/)).toBeInTheDocument();
   expect(screen.queryByText(/every night|tonight|tomorrow/i)).not.toBeInTheDocument();
 });
 

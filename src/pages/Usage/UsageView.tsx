@@ -88,7 +88,7 @@ function MetricLabels({ uid, metric, series }: { uid: string; metric: string; se
   );
 }
 
-/** The way to the rest of the plan: this page reads only the metrics. */
+/** The way to the rest: this page reads only the metrics, and does not know the plan, or whether there is one. */
 function PlanLink() {
   return (
     <Stack alignItems="center" wrap="wrap">
@@ -100,9 +100,9 @@ function PlanLink() {
         href={telopiPanelUrl('usage')}
         target="_blank"
         rel="noreferrer"
-        aria-label="See what you have used of your plan (opens in a new tab)"
+        aria-label="See all you have used (opens in a new tab)"
       >
-        See what you have used of your plan
+        See all you have used
       </LinkButton>
     </Stack>
   );
@@ -191,10 +191,10 @@ export function UsageView() {
     <div className={s.page}>
       <Stack justifyContent="space-between" alignItems="center" wrap="wrap">
         <Text color="secondary">
-          How much data you send right now, for this Grafana only. A data stream is one thing being measured, such as
-          the memory of one server. Your plan calls them active series. It counts your highest day of the billing month,
-          up to yesterday, so its number can be higher or lower than the one here. If you want to send less, start with
-          the biggest items below.
+          How much data arrives right now, for this Grafana only. A data stream is one thing being measured, such as the
+          memory of one server. Plans call them active series, and count your highest day of the billing month, up to
+          yesterday, so that number can be higher or lower than the one here. If you send more than your limit, the rest
+          is refused and not counted here. If you want to send less, start with the biggest items below.
         </Text>
         <Stack gap={1}>
           <RadioButtonGroup

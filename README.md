@@ -59,7 +59,7 @@ the alerting pages:
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Grafana                            | 13.2 or newer, as for the whole app                                                                                                                                                                                                    |
 | Data source                        | Prometheus or Mimir. The person needs to be allowed to query it and to see alert rules                                                                                                                                                 |
-| History                            | 30 days kept there for a full answer; with less than 14, only clear problems are named                                                                                                                                                 |
+| History                            | 30 days kept there for a full answer; with less than 14 (one may be missing), only clear problems are named                                                                                                                            |
 | Alert rules in Prometheus or Mimir | Nothing more: they record their history as `ALERTS` themselves. If the rules run in another Prometheus or Thanos ruler, its `ALERTS` and `ALERTS_FOR_STATE` must reach this data source                                                |
 | Rules Grafana runs itself          | `[unified_alerting.state_history]` with `enabled = true`, `backend = prometheus` (or `multiple` with it) and `prometheus_target_datasource_uid` set to this data source. Without it they get no grade unless one has been on for a day |
 | Alert rules in Loki                | `ruler.remote_write` to the same Prometheus or Mimir. Without it, as above                                                                                                                                                             |
@@ -85,8 +85,10 @@ What it never does:
 
 - **Count money from a number the job holds back** (`telopi_advice_*_held`: too
   few days, a changed reservation, a kill, growing memory). It then says "Too
-  early to say". The rule that the busiest hour fits on the servers that stay
-  with 20% free, and that at least two stay, is checked again here.
+  early to say". Where fewer than 28 days are kept, that is for good: the page
+  says so, and that days are missing. The rule that the busiest hour fits on the
+  servers that stay with 20% free, and that at least two stay, is checked again
+  here.
 - **Advise less memory than a program used at its highest**, lower a limit, or
   add one where there is none. A program at risk is never told to reserve less.
 - **Show a price for a server whose type is missing.** It says so instead. `k3s`

@@ -8,13 +8,20 @@
   ([#18](https://github.com/optiop/telopi-usage/pull/18)).
 - Euros show only with the prices you type in, and only when a whole server or
   volume can go. Owners and admins can change the prices; everyone in the same
-  Grafana sees them.
+  Grafana sees them. The page does not see your contracts: with one, you save
+  only once it ends.
 - The page never advises less memory than a program used at its highest. With too
-  few days of data it says "Too early to say".
+  few days of data it says "Too early to say". Savings need 28 days without a
+  gap, so a Grafana that keeps fewer days shows risks, but no savings.
 - Its numbers are worked out once a night by Telopi. A Grafana without that
   nightly calculation has the page, but no numbers on it.
 - The Usage page says in words when no measurements arrive, and links to how to
   send some. Before, it showed zeros and empty tables.
+- The Usage page says that data over your limit is refused and not counted
+  there, and no longer speaks of "your plan" to those who have none.
+- The Alert report gives full grades with one of the 14 days missing. Before, a
+  Grafana that keeps 14 days could say "Too early to say" for two weeks after
+  every short gap.
 
 ## 0.2.0 (2026-12-24)
 
