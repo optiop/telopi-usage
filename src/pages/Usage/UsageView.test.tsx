@@ -31,10 +31,24 @@ beforeEach(() => {
 it('says how the plan counts, and where the rest of the plan is', async () => {
   render(<UsageView />);
   expect(await screen.findByText('9,000')).toBeInTheDocument();
+  expect(screen.queryByText('No measurements arrive right now')).not.toBeInTheDocument();
   expect(screen.getByText(/It counts your highest day of the billing month, up to yesterday/)).toBeInTheDocument();
   expect(screen.queryByText(/You pay for every/)).not.toBeInTheDocument();
   expect(screen.getByText(/Logs, traces and AI units are not on this page/)).toBeInTheDocument();
   expect(planLink()).toHaveAttribute('href', 'https://telopi.com/app/usage');
+});
+
+it('says in words that nothing arrives, instead of zeros and empty tables', async () => {
+  jest.mocked(topValues).mockResolvedValue({ series_count_total: 0, labels: [] });
+  render(<UsageView />);
+  expect(await screen.findByText('No measurements arrive right now')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /See how to send data/ })).toHaveAttribute(
+    'href',
+    'https://telopi.com/app/connect'
+  );
+  expect(screen.queryByText('data streams right now')).not.toBeInTheDocument();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(planLink()).toBeInTheDocument();
 });
 
 it('keeps the link to the plan when the numbers do not load', async () => {

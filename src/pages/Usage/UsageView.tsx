@@ -108,6 +108,29 @@ function PlanLink() {
   );
 }
 
+/** In place of zeros and empty tables: a new Grafana, or one whose data has stopped. */
+function NothingArrives() {
+  return (
+    <Alert severity="info" title="No measurements arrive right now">
+      <p>
+        This page fills once something sends measurements to this Grafana. If something did before, check that it still
+        runs.
+      </p>
+      <LinkButton
+        size="sm"
+        variant="secondary"
+        icon="external-link-alt"
+        href={telopiPanelUrl('connect')}
+        target="_blank"
+        rel="noreferrer"
+        aria-label="See how to send data (opens in a new tab)"
+      >
+        See how to send data
+      </LinkButton>
+    </Alert>
+  );
+}
+
 export function UsageView() {
   const s = useStyles2(getStyles);
   const ds = findDataSource('prometheus');
@@ -197,7 +220,9 @@ export function UsageView() {
 
       {loading && !metrics && <LoadingPlaceholder text="Counting your data…" />}
 
-      {metrics && labels && (
+      {metrics && total === 0 && <NothingArrives />}
+
+      {metrics && labels && total > 0 && (
         <>
           <div className={s.stats}>
             <div className={s.stat}>

@@ -13,6 +13,8 @@
   few days of data it says "Too early to say".
 - Its numbers are worked out once a night by Telopi. A Grafana without that
   nightly calculation has the page, but no numbers on it.
+- The Usage page says in words when no measurements arrive, and links to how to
+  send some. Before, it showed zeros and empty tables.
 
 ## 0.2.0 (2026-12-24)
 
