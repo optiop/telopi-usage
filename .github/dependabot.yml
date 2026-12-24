@@ -24,6 +24,17 @@ updates:
       # The types follow the Node version in .nvmrc
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # Stay on the Grafana version customers run. Lift this when customers' Grafana moves to 13.4.
+      - dependency-name: '@grafana/data'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@grafana/i18n'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@grafana/runtime'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@grafana/schema'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@grafana/ui'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
     open-pull-requests-limit: 5
     commit-message:
       prefix: 'chore'
