@@ -1,9 +1,8 @@
 name: Create Plugin Update
 
 on:
+  # By hand only: the monthly run needs the secret GH_PAT_TOKEN, and we have none.
   workflow_dispatch:
-  schedule:
-    - cron: '0 0 1 * *' # run once a month on the 1st day
 
 # To use this workflow please create a fine-grained personal access token for your repository with:
 # `contents: read and write`

@@ -10,6 +10,20 @@ updates:
       # Exclude plugin-e2e to prevent false positives with canary e2e tests
       exclude:
         - '@grafana/plugin-e2e'
+    # Newer than Grafana's plugin tools support. Take a line out when they do.
+    ignore:
+      # typescript-eslint needs TypeScript below 6.1
+      - dependency-name: 'typescript'
+        versions: ['>=7']
+      # @grafana/scenes needs React Router 6
+      - dependency-name: 'react-router-dom'
+        update-types: ['version-update:semver-major']
+      # eslint-plugin-react supports ESLint up to 9
+      - dependency-name: 'eslint'
+        update-types: ['version-update:semver-major']
+      # The types follow the Node version in .nvmrc
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     open-pull-requests-limit: 5
     commit-message:
       prefix: 'chore'
