@@ -194,6 +194,7 @@ export function savingCard({ cluster, saving, risks, advice, price }: CardProps)
   const parts = [
     saving.serverEuros > 0 &&
       `${saving.servers - saving.untyped} of your ${have} servers ${saving.servers - saving.untyped === 1 ? 'looks' : 'look'} spare: ${euros(saving.serverEuros)}.`,
+    saving.serverEuros > 0 && 'One more is already kept in reserve.',
     saving.volumeEuros > 0 && `${count(saving.volumes, 'volume')} no program opened: ${euros(saving.volumeEuros)}.`,
     saving.unpriced > 0 && 'Some prices are missing below and are not in this sum.',
     ...more,
@@ -231,6 +232,10 @@ export const serversTitle = (s: Servers) =>
     ? 'We checked only the memory of your servers'
     : `${count(s.canGo, 'server')} ${s.canGo === 1 ? 'looks' : 'look'} spare`;
 
+/** Else people keep a second one back themselves. */
+export const spareKept = (s: Servers) =>
+  `The ${count(s.have - s.canGo, 'server')} that stay already include one in reserve.`;
+
 /** What the numbers cannot see, said next to them and not only under "How we worked this out". */
 export const NOT_CHECKED =
   'We cannot see everything. Do not remove a server that runs Kubernetes itself, or one with a program tied to it, by a disk on that server or by a rule. Programs that send us no metrics are not counted. A server added for an update, or by an autoscaler, goes by itself.';
@@ -248,7 +253,7 @@ export function howWeWorkedItOut(advice: Advice): string[] {
     `We compared what each program reserves with what it used in those ${windowDays} days, plus 15% to spare. A program that changed what it reserves counts from that day on, and gets advice after 7 days.`,
     'We never advise less memory than a program used at its highest. While a program has too few days, ran out of memory or keeps growing, we do not list it as “reserved but not used”.',
     'Programs keep files in memory for speed. A server drops those before it stops a program. Where your cluster says how much that is, we leave it out when we compare with the limit. Where it does not, a program can look closer to its limit than it is.',
-    'We count money only for a whole server or volume. A server looks spare when the others hold the memory of the busiest hour and the processor use of the busiest moment, each with 20% free, and one spare stays. Where the processor was not checked, we call no server spare.',
+    'We count money only for a whole server or volume. A server looks spare when the others hold the memory of the busiest hour and the processor use of the busiest moment, each with 20% free, and one more stays in reserve. We look at the processor every half hour, so we can miss a shorter peak. Where the processor was not checked, we call no server spare.',
     NOT_CHECKED,
     NOT_LOOKED_AT,
     'We do not see your contracts. If you pay for a server for a year, you may save nothing until it ends.',

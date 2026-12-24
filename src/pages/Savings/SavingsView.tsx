@@ -38,6 +38,7 @@ import {
   savingCard,
   serverFacts,
   serversTitle,
+  spareKept,
   AUTOSCALER,
   NOT_CHECKED,
   NOT_LOOKED_AT,
@@ -277,7 +278,7 @@ function SpareServers({ servers, advice, lower }: { servers: Servers; advice: Ad
           'So we cannot say whether one is spare.'
         ) : (
           <>
-            {lower && 'First set what your programs reserve as listed below. '}
+            {spareKept(servers)} {lower && 'First set what your programs reserve as listed below. '}
             Move the programs off one server and wait a day. Remove it only if every program still runs. {NOT_CHECKED}
           </>
         )}

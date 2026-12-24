@@ -86,7 +86,9 @@ it('counts euros only with the typed prices', async () => {
   expect(await screen.findByText('Up to €153 a month')).toBeInTheDocument();
   expect(savePrices).toHaveBeenCalledWith(PRICED.euros, 'Tom Berger');
   expect(
-    screen.getByText(/1 of your 4 servers looks spare: €140. 2 volumes no program opened: €13. You save it only after/)
+    screen.getByText(
+      /1 of your 4 servers looks spare: €140. One more is already kept in reserve. 2 volumes no program opened: €13. You save it only after/
+    )
   ).toBeInTheDocument();
   expect(screen.getByText(/If you have a contract, only once it ends/)).toBeInTheDocument();
   expect(screen.getByText('Saved.')).toBeInTheDocument();
@@ -126,7 +128,9 @@ it('does not ask those for prices who cannot type them in', async () => {
 
 it('shows a sum that is the sum of its parts', async () => {
   await show('a-server-can-go', { euros: { 'server/m5.xlarge/eu-central-1': 140.6, 'storage/gp3': 0.09 } });
-  expect(screen.getByText(/looks spare: €140. 2 volumes no program opened: €13./)).toBeInTheDocument();
+  expect(
+    screen.getByText(/looks spare: €140. One more is already kept in reserve. 2 volumes no program opened: €13./)
+  ).toBeInTheDocument();
   expect(screen.getByText('Up to €153 a month')).toBeInTheDocument();
 });
 
@@ -251,6 +255,7 @@ it('names next to a spare server what it cannot see, and never says that it can 
   await show('a-server-can-go', PRICED);
   const box = card('1 server looks spare');
   expect(box.getByText('5.2 cores used, 3 servers have 12 cores')).toBeInTheDocument();
+  expect(box.getByText(/The 3 servers that stay already include one in reserve/)).toBeInTheDocument();
   expect(box.getByText(/Do not remove a server that runs Kubernetes itself/)).toBeInTheDocument();
   expect(
     card('Volumes no program opened').getByText(/switched off or runs rarely may still need one/)
